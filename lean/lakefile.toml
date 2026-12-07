@@ -14,7 +14,7 @@ warningAsError = true
 [[require]]
 name = "mathlib"
 scope = "leanprover-community"
-rev = "715a03a90adf491de40fbec8b456c179a623435f"
+rev = "6c9a0a07bbbce9b0205b16c83a17b8458f4bcdf9"
 
 [[lean_lib]]
 name = "Lecons"
