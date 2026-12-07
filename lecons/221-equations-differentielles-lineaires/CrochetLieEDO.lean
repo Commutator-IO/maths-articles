@@ -143,7 +143,7 @@ lemma D_X : D (X : Cinf 𝕜) = 1 := Subtype.ext <| funext fun x => by
 /-- **Prop. 2.3** (relation fondamentale) : `[D, M_q] = M_{q'}`. -/
 theorem lie_D_M (q : Cinf 𝕜) : ⁅𝔇, M q⁆ = M (D q) := by
   ext1 f
-  simp only [Ring.lie_def, LinearMap.sub_apply, Module.End.mul_apply, M_apply, Dop_apply, D_mul]
+  simp only [Ring.lie_def, LinearMap.sub_apply, mul_apply_eq_comp, M_apply, Dop_apply, D_mul]
   ring
 
 /-- **Prop. 2.3** : `[D, M_x] = Id`. -/
@@ -179,7 +179,7 @@ theorem conj (E F q : Cinf 𝕜) (hEF : E * F = 1) (hE : D E = q * E) :
     rw [D_mul, D_one, hE] at this
     linear_combination this - q * hEF
   ext1 f
-  simp only [Module.End.mul_apply, M_apply, LinearMap.sub_apply, Dop_apply, D_mul]
+  simp only [mul_apply_eq_comp, M_apply, LinearMap.sub_apply, Dop_apply, D_mul]
   linear_combination (D f) * hEF + f * hF
 
 /-- `x ↦ e^{Q(x)}` pour `Q` réelle lisse. -/
@@ -200,7 +200,7 @@ theorem const_factor (r₁ r₂ : 𝕜) :
     (𝔇 - algebraMap 𝕜 _ r₁) * (𝔇 - algebraMap 𝕜 _ r₂) =
       𝔇 * 𝔇 - algebraMap 𝕜 _ (r₁ + r₂) * 𝔇 + algebraMap 𝕜 (Module.End 𝕜 (Cinf 𝕜)) (r₁ * r₂) := by
   ext1 f
-  simp only [LinearMap.sub_apply, LinearMap.add_apply, Module.End.mul_apply,
+  simp only [LinearMap.sub_apply, LinearMap.add_apply, mul_apply_eq_comp,
     Module.algebraMap_end_apply, Dop_apply, D_sub, D_smul]
   module
 
@@ -216,8 +216,8 @@ theorem factor_j :
     (Dop ℂ - algebraMap ℂ _ j) * (Dop ℂ - algebraMap ℂ _ (j ^ 2)) = Dop ℂ * Dop ℂ + Dop ℂ + 1 := by
   have e : j * j ^ 2 = 1 := by linear_combination (j - 1) * j_sq_add
   ext1 f
-  simp only [LinearMap.sub_apply, LinearMap.add_apply, Module.End.mul_apply,
-    Module.algebraMap_end_apply, Dop_apply, D_sub, D_smul, Module.End.one_apply]
+  simp only [LinearMap.sub_apply, LinearMap.add_apply, mul_apply_eq_comp,
+    Module.algebraMap_end_apply, Dop_apply, D_sub, D_smul, one_apply_eq_self]
   linear_combination (norm := module) j_sq_add • (-D f) + e • f
 
 /-! ## §4. Coefficients variables : le commutateur comme obstruction -/
@@ -226,7 +226,7 @@ theorem factor_j :
 theorem factor (p q : Cinf 𝕜) :
     (𝔇 - M p) * (𝔇 - M q) = 𝔇 * 𝔇 - M (p + q) * 𝔇 + M (p * q - D q) := by
   ext1 f
-  simp only [LinearMap.sub_apply, LinearMap.add_apply, Module.End.mul_apply, M_apply, Dop_apply,
+  simp only [LinearMap.sub_apply, LinearMap.add_apply, mul_apply_eq_comp, M_apply, Dop_apply,
     D_sub, D_mul]
   ring
 
@@ -240,18 +240,18 @@ theorem riccati_iff (p q a b : Cinf 𝕜) :
   · intro h
     have h1 := LinearMap.congr_fun h 1
     have h2 := LinearMap.congr_fun h X
-    simp only [LinearMap.add_apply, LinearMap.sub_apply, Module.End.mul_apply, M_apply,
+    simp only [LinearMap.add_apply, LinearMap.sub_apply, mul_apply_eq_comp, M_apply,
       Dop_apply, D_one, D_X, mul_zero, mul_one, sub_zero, zero_add, add_zero] at h1 h2
     exact ⟨by linear_combination -h2 + X * h1, by linear_combination q * (-h2 + X * h1) - h1⟩
   · rintro ⟨rfl, h⟩
     ext1 f
-    simp only [LinearMap.sub_apply, LinearMap.add_apply, Module.End.mul_apply, M_apply, Dop_apply]
+    simp only [LinearMap.sub_apply, LinearMap.add_apply, mul_apply_eq_comp, M_apply, Dop_apply]
     linear_combination (-f) * h
 
 /-- **Remarque 4.4** : `[D - p, D - q] = p' - q'`. -/
 theorem lie_factor (p q : Cinf 𝕜) : ⁅𝔇 - M p, 𝔇 - M q⁆ = M (D p - D q) := by
   ext1 f
-  simp only [Ring.lie_def, LinearMap.sub_apply, Module.End.mul_apply, M_apply, Dop_apply, D_sub,
+  simp only [Ring.lie_def, LinearMap.sub_apply, mul_apply_eq_comp, M_apply, Dop_apply, D_sub,
     D_mul]
   ring
 
@@ -323,7 +323,7 @@ theorem lie_D_X_pow (n : ℕ) : ⁅𝔇, M ((X : Cinf 𝕜) ^ n)⁆ = n • M (X
 /-- **Exercice 1** : `[D², M_q] = 2 q' D + q''`. -/
 theorem lie_D_sq_M (q : Cinf 𝕜) : ⁅𝔇 * 𝔇, M q⁆ = M (2 * D q) * 𝔇 + M (D (D q)) := by
   ext1 f
-  simp only [Ring.lie_def, LinearMap.sub_apply, LinearMap.add_apply, Module.End.mul_apply, M_apply,
+  simp only [Ring.lie_def, LinearMap.sub_apply, LinearMap.add_apply, mul_apply_eq_comp, M_apply,
     Dop_apply, D_add, D_mul]
   ring
 

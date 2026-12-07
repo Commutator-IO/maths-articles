@@ -138,7 +138,7 @@ theorem charP_end (M : Type*) [Ring M] [CharP M p] : CharP (Module.End ℤ M) p 
       simpa using LinearMap.congr_fun h 1
     · intro h
       ext Y
-      simp [Module.End.natCast_apply, nsmul_eq_mul, h]⟩
+      simp [nsmul_eq_mul, h]⟩
 
 /-- `ad X : Y ↦ XY − YX`. -/
 def ad (X : A) : A → A := fun Y => X * Y - Y * X
@@ -149,7 +149,7 @@ theorem ad_iterate_char (X Y : A) : (ad X)^[p] Y = X ^ p * Y - Y * X ^ p := by
   have h : ad X = ⇑(LinearMap.mulLeft ℤ X - LinearMap.mulRight ℤ X) := by
     funext Y
     simp [ad]
-  rw [h, ← Module.End.coe_pow,
+  rw [h, ← FunLike.coe_pow_eq_iterate,
     sub_pow_char_of_commute p (LinearMap.commute_mulLeft_right X X),
     LinearMap.pow_mulLeft, LinearMap.pow_mulRight]
   simp
@@ -382,7 +382,7 @@ theorem mulXinv_mulX : mulXinv K * mulX K = 1 := by
 /-- Une constante `λ` commute avec `x`… -/
 theorem commute_C_mulX (l : K) : Commute (mul K (HahnSeries.C l)) (mulX K) := by
   ext f : 1
-  simp only [Module.End.mul_apply, LinearMap.mulLeft_apply]
+  simp only [mul_apply_eq_comp, LinearMap.mulLeft_apply]
   exact mul_left_comm _ _ _
 
 /-- … et avec `D` : `(λf)' = λf'`. -/
@@ -400,7 +400,7 @@ theorem charP_laurent : CharP (LaurentSeries K) p :=
 theorem Dx_pow_char : Dx K ^ p = 0 := by
   have := charP_laurent p K
   ext f : 1
-  rw [Module.End.pow_apply, LaurentSeries.derivative_iterate, nsmul_eq_mul,
+  rw [pow_apply_eq_iterate, LaurentSeries.derivative_iterate, nsmul_eq_mul,
     (CharP.cast_eq_zero_iff (LaurentSeries K) p _).mpr
       (Nat.dvd_factorial (Fact.out : p.Prime).pos le_rfl),
     zero_mul, LinearMap.zero_apply]
@@ -428,7 +428,7 @@ theorem pCurvature_laurent (l : K) :
     (commute_C_Dx K l), Dx_pow_char p K, zero_sub, LinearMap.pow_mulLeft, LinearMap.pow_mulLeft]
   congr 1
   ext f : 1
-  simp only [Module.End.mul_apply, LinearMap.mulLeft_apply, LinearMap.sub_apply]
+  simp only [mul_apply_eq_comp, LinearMap.mulLeft_apply, LinearMap.sub_apply]
   rw [← sub_mul, ← mul_assoc, HahnSeries.single_pow, ← map_pow, ← map_sub, HahnSeries.C_apply,
     HahnSeries.single_mul_single]
   congr 2 <;> simp
