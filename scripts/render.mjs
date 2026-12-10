@@ -1058,14 +1058,18 @@ async function main() {
     }
 
     const docs = [];
-    for (const f of files.filter((x) => x.endsWith('.tex'))) {
+    const texFiles = files.filter((x) => x.endsWith('.tex'));
+    for (const f of texFiles) {
       const stem = basename(f, '.tex');
       const tex = await readFile(resolve(SOURCE, dir, f), 'utf8');
+      // Un dossier peut réunir plusieurs fiches : chacune ne reçoit que les fichiers Lean
+      // qu'elle nomme. Une fiche seule dans son dossier les reçoit tous.
+      const ownLean = texFiles.length === 1 ? lean : lean.filter((l) => tex.includes(l.name));
       const pdf = existsSync(resolve(out, `${stem}.pdf`));
       const links = [
         ...(pdf ? [[`${stem}.pdf`, 'PDF']] : []),
         [`${f}.html`, 'Source LaTeX'],
-        ...lean.map((l) => [`${l.name}.html`, 'Lean']),
+        ...ownLean.map((l) => [`${l.name}.html`, 'Lean']),
       ];
       try {
         const { html, title, subtitle, macros } = render(tex, `${dir}/${f}`, rootRel);
@@ -1088,7 +1092,7 @@ async function main() {
           href: `lecons/${dir}/${stem}.html`,
           src: `lecons/${dir}/${f}.html`,
           pdf: pdf ? `lecons/${dir}/${stem}.pdf` : null,
-          lean,
+          lean: ownLean,
           cited: citedLecons(tex).filter((n) => known.has(n)),
         });
         process.stdout.write(`  ✓ ${dir}/${f}\n`);
