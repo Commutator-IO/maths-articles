@@ -56,7 +56,7 @@ Un récepteur GPS ne mesure pas des distances, mais des temps de trajet datés p
 
 \paragraph{Leçons concernées.} 219 (Extremums : existence, caractérisation, recherche. Exemples et applications), 226 (Suites définies par une relation de récurrence $u_{n+1}=f(u_n)$, résolution approchée d'équations), 162 (Systèmes d'équations linéaires) et 233 (Analyse numérique matricielle).
 
-\paragraph{Développements possibles.} Les moindres carrés et la convergence quadratique de Gauss-Newton (théorème \ref{thm:mc} et théorème \ref{thm:gn}) ; la solution exacte de Bancroft (proposition \ref{prop:bancroft}) ; le théorème du mode commun et l'effet de la redondance (théorème \ref{thm:mode}, proposition \ref{prop:redondance}). Le fichier \texttt{PositionnementGNSS.lean} vérifie avec Mathlib la caractérisation des moindres carrés par les équations normales, le théorème du mode commun sous ses deux formes, l'algèbre de Bancroft, l'équation de Kepler par le point fixe et le calcul des $38{,}6$ microsecondes.
+\paragraph{Développements possibles.} Les moindres carrés et la convergence quadratique de Gauss-Newton (théorème \ref{thm:mc} et théorème \ref{thm:gn}) ; la solution exacte de Bancroft (proposition \ref{prop:bancroft}) ; le théorème du mode commun et l'effet de la redondance (théorème \ref{thm:mode}, proposition \ref{prop:redondance}) ; la détermination d'attitude par le problème de Wahba (exercice \ref{exo:attitude}). Le fichier \texttt{PositionnementGNSS.lean} vérifie avec Mathlib la caractérisation des moindres carrés par les équations normales, le théorème du mode commun sous ses deux formes, l'algèbre de Bancroft, l'équation de Kepler par le point fixe et le calcul des $38{,}6$ microsecondes.
 
 \paragraph{Prérequis.} Produit scalaire et projection orthogonale dans $\R^n$, matrices symétriques positives, inversion locale et formule de Taylor, théorème du point fixe de Banach.
 
@@ -245,6 +245,14 @@ On a $H'^\top H'=H^\top H+hh^\top\succeq H^\top H$. Il suffit de voir que si $0\
 
 Avec exactement quatre satellites, $H$ est carrée et $\Delta u=H^{-1}\Delta P$ : un biais sur un seul satellite passe tout entier dans la solution. Avec huit, les moindres carrés le répartissent ; le TIPE mesure une erreur divisée par neuf.
 
+\subsection{Après la position, l'orientation}\label{sec:attitude}
+
+Un avion, un navire ou un satellite ne veut pas seulement savoir où il est, mais aussi comment il est orienté. Avec trois antennes ou plus fixées sur sa structure, chacune positionnée par la méthode qui précède (en pratique, par des mesures de phase bien plus fines), il connaît les lignes de base $b_k=Y_k-Y_0$ entre antennes dans le repère terrestre. Il les connaît aussi dans son propre repère, où elles sont fixes : $a_k$. Son orientation est la rotation $R\in SO(3)$ telle que $b_k\approx Ra_k$, et on la choisit en minimisant
+\[
+  \sum_k w_k\,\|b_k-Ra_k\|^2 ,
+\]
+avec des poids $w_k>0$ qui reflètent la précision de chaque ligne de base. C'est le problème posé par Grace Wahba en 1965 pour orienter un satellite d'après des directions d'étoiles. Ce sont encore des moindres carrés, mais l'inconnue vit dans un groupe et non plus dans un espace vectoriel : ni les équations normales ni Gauss-Newton ne s'appliquent tels quels. La réponse exacte passe par la décomposition polaire (exercice \ref{exo:attitude}, et l'exercice sur le problème de Wahba de la fiche de la leçon 213 consacrée aux splines de lissage). La position et l'orientation se calculent ainsi en deux étages, chacun par des moindres carrés.
+
 % ==========================================================
 \section{Exercices}
 % ==========================================================
@@ -268,6 +276,15 @@ Vérifier numériquement que $-\frac{3\mu}{2ac^2}-\frac{W_0}{c^2}\approx4{,}46\c
 \end{enumerate}
 \end{exercice}
 
+\begin{exercice}\label{exo:attitude}
+\emph{Le problème de Wahba pour des antennes.} On reprend les notations de la section \ref{sec:attitude} et l'on pose $B=\sum_kw_kb_ka_k^\top$.
+\begin{enumerate}[nosep]
+\item Montrer que, pour $R$ orthogonale, $\sum_kw_k\|b_k-Ra_k\|^2=\sum_kw_k\big(\|b_k\|^2+\|a_k\|^2\big)-2\tr(B^\top R)$. Le problème revient donc à maximiser $\tr(B^\top R)$.
+\item On suppose $B$ inversible et l'on écrit $B=OS$ avec $O$ orthogonale et $S$ symétrique définie positive. Montrer que pour toute $Q$ orthogonale, $\tr(SQ)\leq\tr S$, avec égalité si et seulement si $Q=I$. En déduire que $R=O$ est l'unique maximum sur le groupe orthogonal.
+\item Avec deux antennes seulement en plus de $Y_0$, et des lignes de base $a_1$, $a_2$ non colinéaires, montrer que $B$ est de rang $2$, donc non inversible. Comment se servir de $a_1\wedge a_2$ et de $b_1\wedge b_2$ pour se ramener au cas inversible ?
+\end{enumerate}
+\end{exercice}
+
 \begin{exercice}\label{exo:plan}
 Dans le plan, avec trois émetteurs et une inconnue d'horloge, écrire le problème analogue à celui de la figure \ref{fig:pseudo} et la forme de Minkowski correspondante sur $\R^3$. Combien d'émetteurs faut-il ?
 \end{exercice}
@@ -282,7 +299,9 @@ Dans le plan, avec trois émetteurs et une inconnue d'horloge, écrire le probl�
 
 \paragraph{Exercice 3.} 1. Avec $\lambda_1,\dots,\lambda_p>0$ les valeurs propres de $S$, l'inégalité de Cauchy-Schwarz donne $p^2=\big(\sum\sqrt{\lambda_j}\cdot\frac1{\sqrt{\lambda_j}}\big)^2\leq\sum\lambda_j\sum\frac1{\lambda_j}$, avec égalité si et seulement si les $\lambda_j$ sont égaux. 2. Avec $S=H^\top H$ et $p=4$, $\tr S=\sum_i\|h_i\|^2=\sum_i(\|e_i\|^2+1)=2n$, donc $\mathrm{GDOP}^2=\tr S^{-1}\geq16/(2n)=8/n$.
 
-\paragraph{Exercice 4.} Les inconnues sont $(x,y,d)$, et $P_i=\|X_i-X\|+d$ s'écrit $\mink{u-a_i}{u-a_i}=0$ pour la forme $a_1b_1+a_2b_2-a_3b_3$ sur $\R^3$. Il faut trois émetteurs pour un système carré ; la proposition \ref{prop:bancroft} s'adapte mot pour mot avec des matrices $3\times3$.
+\paragraph{Exercice 4.} 1. On développe $\|b_k-Ra_k\|^2=\|b_k\|^2-2b_k^\top Ra_k+\|Ra_k\|^2$, et $\|Ra_k\|=\|a_k\|$ puisque $R$ est orthogonale. Enfin $b_k^\top Ra_k=\tr(b_k^\top Ra_k)=\tr(a_kb_k^\top R)$, et la somme pondérée des $a_kb_k^\top$ est $B^\top$. 2. Écrivons $S=P\Lambda P^\top$ avec $P$ orthogonale et $\Lambda=\operatorname{diag}(\lambda_1,\lambda_2,\lambda_3)$, $\lambda_j>0$. Alors $\tr(SQ)=\tr(\Lambda Q')$ avec $Q'=P^\top QP$ orthogonale, et $\tr(\Lambda Q')=\sum_j\lambda_jQ'_{jj}\leq\sum_j\lambda_j=\tr S$ car les coefficients d'une matrice orthogonale sont dans $[-1,1]$. L'égalité impose $Q'_{jj}=1$ pour tout $j$ ; chaque colonne de $Q'$ étant unitaire, $Q'=I$, donc $Q=I$. Pour $R$ orthogonale, $\tr(B^\top R)=\tr(SO^\top R)$, maximal si et seulement si $O^\top R=I$. 3. On a $Bx=w_1(a_1^\top x)\,b_1+w_2(a_2^\top x)\,b_2$. Comme $a_1$ et $a_2$ sont indépendants, $a_1^\top x$ et $a_2^\top x$ prennent toutes les valeurs, et l'image de $B$ est exactement $\operatorname{Vect}(b_1,b_2)$, de dimension $2$ puisque $b_k\approx Ra_k$. Comme une rotation transporte le produit vectoriel, $R(a_1\wedge a_2)=Ra_1\wedge Ra_2\approx b_1\wedge b_2$ : on ajoute la paire $(a_1\wedge a_2,\,b_1\wedge b_2)$ comme troisième observation, et $B$ devient inversible. La solution $O$ est alors une rotation dès que les mesures sont assez exactes ; sinon, si $\det O=-1$, il faut corriger le maximum pour rester dans $SO(3)$, ce que fait la décomposition en valeurs singulières (Markley, 1988).
+
+\paragraph{Exercice 5.} Les inconnues sont $(x,y,d)$, et $P_i=\|X_i-X\|+d$ s'écrit $\mink{u-a_i}{u-a_i}=0$ pour la forme $a_1b_1+a_2b_2-a_3b_3$ sur $\R^3$. Il faut trois émetteurs pour un système carré ; la proposition \ref{prop:bancroft} s'adapte mot pour mot avec des matrices $3\times3$.
 
 \begin{thebibliography}{9}
 \bibitem{tipe} \emph{Cycles et boucles au cœur du GNSS : quelle part de la relativité générale dans la précision d'un positionnement par satellite ?}, TIPE, session 2026, \url{https://tipe.commutator.io}.
@@ -290,6 +309,8 @@ Dans le plan, avec trois émetteurs et une inconnue d'horloge, écrire le probl�
 \bibitem{ashby} N. Ashby, \emph{Relativity in the Global Positioning System}, Living Reviews in Relativity 6 (2003).
 \bibitem{fliegel} H. Fliegel, R. DiEsposti, \emph{GPS and relativity: an engineering overview}, Precise Time and Time Interval Meeting, 1996.
 \bibitem{hofmann} B. Hofmann-Wellenhof, H. Lichtenegger, E. Wasle, \emph{GNSS -- Global Navigation Satellite Systems}, Springer, 2008.
+\bibitem{wahba} G. Wahba, \emph{A least squares estimate of satellite attitude}, problème 65-1, SIAM Review 7 (1965), p. 409.
+\bibitem{markley} F. L. Markley, \emph{Attitude determination using vector observations and the singular value decomposition}, Journal of the Astronautical Sciences 36 (1988), pp. 245-258.
 \bibitem{nocedal} J. Nocedal, S. Wright, \emph{Numerical Optimization}, 2\textsuperscript{e} éd., Springer, 2006, chapitre 10.
 \end{thebibliography}
 

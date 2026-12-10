@@ -25,8 +25,8 @@ ceux de la fiche.
 
 L'existence d'un minimum (théorème 3.1, que l'on ne démontre que dans le sens « les équations
 normales caractérisent les minimums ») ; la convergence de Gauss-Newton (théorème 3.2) ; le
-corollaire 4.2 sous sa forme de majoration ; la proposition 4.3 (redondance) ; les exercices 3
-et 4.
+corollaire 4.2 sous sa forme de majoration ; la proposition 4.3 (redondance) ; les exercices 3,
+4 (problème de Wahba) et 5.
 -/
 
 namespace PositionnementGNSS
