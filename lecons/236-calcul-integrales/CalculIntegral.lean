@@ -758,7 +758,7 @@ theorem contDiffAt_sinc (x : ℝ) : ContDiffAt ℝ 1 sinc x := by
   rcases eq_or_ne x 0 with rfl | hx
   · obtain ⟨p, hp⟩ := analyticAt_sin (x := (0 : ℝ))
     rw [sinc_eq_dslope]
-    exact hp.has_fpower_series_dslope_fslope.analyticAt.contDiffAt
+    exact hp.dslope_fslope.analyticAt.contDiffAt
   · refine (contDiff_sin.contDiffAt.div contDiffAt_id hx).congr_of_eventuallyEq ?_
     filter_upwards [eventually_ne_nhds hx] with y hy using sinc_of_ne_zero hy
 

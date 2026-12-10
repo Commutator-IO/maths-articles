@@ -1,0 +1,367 @@
+% Splines de lissage et noyaux reproduisants, d'après Grace Wahba
+% Compile avec pdflatex, xelatex ou lualatex.
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[utf8]{inputenc}
+  \usepackage[T1]{fontenc}
+  \IfFileExists{lmodern.sty}{\usepackage{lmodern}}{}
+  \usepackage[french]{babel}
+\else
+  \usepackage{fontspec}
+  \usepackage{polyglossia}
+  \setdefaultlanguage{french}
+\fi
+\usepackage[margin=2.6cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage{tikz}
+\input{../figures/tikz-setup.tex}
+\usepackage[hidelinks]{hyperref}
+\emergencystretch=1.5em
+
+% ---------- Environnements ----------
+\theoremstyle{plain}
+\newtheorem{theoreme}{Théorème}[section]
+\newtheorem{proposition}[theoreme]{Proposition}
+\newtheorem{lemme}[theoreme]{Lemme}
+\newtheorem{corollaire}[theoreme]{Corollaire}
+\theoremstyle{definition}
+\newtheorem{definition}[theoreme]{Définition}
+\newtheorem{exemple}[theoreme]{Exemple}
+\newtheorem{exercice}{Exercice}
+\theoremstyle{remark}
+\newtheorem{remarque}[theoreme]{Remarque}
+
+% ---------- Notations ----------
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Hc}{\mathcal{H}}
+\newcommand{\ps}[2]{\langle #1,#2\rangle}
+\newcommand{\tr}{\operatorname{tr}}
+
+\title{Splines de lissage et noyaux reproduisants\\[2pt]
+\large Ajuster une courbe à des données bruitées, d'après Grace Wahba}
+\author{Michel Hua}
+\date{Décembre 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+On observe $n$ valeurs bruitées $y_i=f(t_i)+\varepsilon_i$ d'une fonction inconnue $f$, et l'on veut retrouver $f$. Passer exactement par les points reproduit le bruit ; une droite de régression ignore la forme de $f$. La spline de lissage choisit entre les deux : elle minimise l'écart quadratique aux données plus $\lambda$ fois l'énergie de flexion $\int(f'')^2$. Grace Wahba et George Kimeldorf ont montré en 1971 que ce problème, posé dans un espace de fonctions de dimension infinie, a une solution unique, combinaison finie de fonctions explicites, parce que l'espace en jeu est un espace de Hilbert à noyau reproduisant. Avec Peter Craven, Wahba a ensuite donné en 1979 une règle pour choisir $\lambda$ à partir des données seules, la validation croisée généralisée. Cette fiche démontre ces deux résultats avec les outils de la leçon sur les espaces de Hilbert : le théorème de Riesz et la projection orthogonale.
+\end{abstract}
+
+\paragraph{Leçons concernées.} 213 (Espaces de Hilbert. Bases hilbertiennes. Exemples et applications), et en partie 219 (Extremums : existence, caractérisation, recherche. Exemples et applications) et 209 (Approximation d'une fonction par des fonctions régulières. Exemples d'application). L'exercice \ref{exo:wahba} est une application de la décomposition polaire.
+
+\paragraph{Développements possibles.} Le théorème de représentation de Kimeldorf et Wahba et la forme de la spline de lissage cubique (théorème \ref{thm:representant} et corollaire \ref{cor:spline}) ; l'identité de la validation croisée par le lemme « leave-one-out » (lemme \ref{lem:loo} et théorème \ref{thm:ocv}). Le fichier \texttt{SplinesLissage.lean} vérifie avec Mathlib la positivité du noyau (proposition \ref{prop:noyau}) et le cœur du théorème \ref{thm:representant} : projeter sur le sous-espace engendré par les représentants ne fait pas croître la fonctionnelle.
+
+\paragraph{Prérequis.} Espaces de Hilbert, théorème de représentation de Riesz, projection orthogonale sur un sous-espace fermé, formule de Taylor avec reste intégral, fonctions absolument continues.
+
+\paragraph{Notations.} Les fonctions sont réelles. On note $(x)_+=\max(x,0)$. Pour une matrice $A$, $A^\top$ est sa transposée et $\tr A$ sa trace.
+
+\tableofcontents
+
+% ==========================================================
+\section{Interpoler ou lisser}
+% ==========================================================
+
+Grace Wahba, née en 1934, a fait ses études à Cornell, puis a travaillé plusieurs années comme calculatrice dans une société de recherche opérationnelle tout en préparant un master. Elle a soutenu sa thèse à Stanford en 1966 et a fait toute sa carrière à l'université du Wisconsin à Madison. Son premier résultat connu est un problème posé en 1965 dans la \emph{SIAM Review} : orienter au mieux un satellite à partir de directions observées (exercice \ref{exo:wahba}). Cette section suit le plan de la séance que lui a consacrée la BnF : deux exemples de données réelles, puis la question de relier des points, puis celle de tenir compte des erreurs de mesure.
+
+\subsection{Deux exemples}
+
+\emph{La météo.} Une centaine de stations mesurent la température ou la pression, et le prévisionniste veut une carte : une fonction de la latitude, de la longitude et de l'altitude qui passe près des mesures. Wahba et Wendelberger ont traité ainsi en 1980 les données de 114 stations.
+
+\emph{La médecine.} Chez quelques centaines de patients diabétiques, on note si une rétinopathie a progressé en quatre ans, en fonction de l'indice de masse corporelle, de l'âge et de la glycémie. On cherche la probabilité de progression comme fonction régulière de ces trois variables. L'étude de Wahba, Wang, Gu, Klein et Klein (1994) conclut à un risque plus fort entre 25 et 30 ans, quand la glycémie et l'indice de masse corporelle sont élevés.
+
+Dans les deux cas, on dispose de valeurs en un nombre fini de points et l'on veut une fonction. On se limite dans la suite à une variable, sur $[0,1]$ ; les « splines de plaque mince » font la même chose en dimension $2$ ou $3$.
+
+\subsection{Relier des points}
+
+Soient $0<t_1<\dots<t_n<1$, avec $n\geq2$, et des valeurs $z_1,\dots,z_n$. La façon la plus simple de les relier est une fonction constante par morceaux, qui saute à chaque point. On fait mieux avec une fonction affine sur chaque $[t_i,t_{i+1}]$ : il y a $2(n-1)$ coefficients, et passer par $(t_i,z_i)$ et $(t_{i+1},z_{i+1})$ donne $2(n-1)$ équations, qui déterminent la ligne brisée. Elle est continue mais a des angles. Pour l'arrondir, on monte en degré et on impose des raccords plus lisses aux points intérieurs $t_2,\dots,t_{n-1}$.
+
+\begin{proposition}\label{prop:decompte}
+On cherche $f$ polynomiale de degré au plus $3$ sur chaque $[t_i,t_{i+1}]$, de classe $C^2$ sur $[t_1,t_n]$, telle que $f(t_i)=z_i$ pour tout $i$. Il y a $4(n-1)$ coefficients et $2(n-1)+2(n-2)=4n-6$ équations. Si l'on ajoute les deux conditions « naturelles » $f''(t_1)=f''(t_n)=0$, le système est carré, et il a une solution unique.
+\end{proposition}
+
+\begin{proof}
+Sur $[t_i,t_{i+1}]$, $f$ a quatre coefficients. Passer par les deux extrémités donne $2(n-1)$ équations, et raccorder $f'$ et $f''$ en chacun des $n-2$ points intérieurs en donne $2(n-2)$ ; avec les deux conditions naturelles, on a $4n-4=4(n-1)$ équations. Le système linéaire est carré ; il suffit de montrer que pour $z=0$ la seule solution est $f=0$. On prolonge $f$ par des fonctions affines sur $[0,t_1]$ et $[t_n,1]$ (en raccordant valeur et dérivée), ce qui garde $f$ de classe $C^2$ grâce aux conditions naturelles. L'exercice \ref{exo:schoenberg}, appliqué à $s=f$ et $g=0$, qui interpolent tous deux les valeurs nulles, donne $\int_0^1(f'')^2\leq0$. Donc $f$ est affine et s'annule en $t_1$ et $t_2$ : $f=0$.
+\end{proof}
+
+Le même décompte en degré $2$ donne $3(n-1)$ coefficients pour $2(n-1)+(n-2)$ équations : il reste un degré de liberté, et aucun choix n'est symétrique. Le degré $3$ avec les conditions naturelles est le premier cas où tout tombe juste. La fonction obtenue s'appelle la \emph{spline cubique naturelle} interpolant les $z_i$.
+
+\subsection{La latte souple}
+
+Pourquoi ce nom ? Les dessinateurs de coques de navires traçaient leurs courbes avec une latte de bois souple, la \emph{spline}, maintenue par des poids aux points voulus. La latte prend la forme qui minimise son énergie de flexion, proportionnelle à l'intégrale du carré de la courbure $f''/(1+f'^2)^{3/2}$, donc à peu près à $\int(f'')^2$ pour de petites déformations. La latte résout ainsi le problème
+\[
+  \min\Big\{\int_0^1f''(u)^2\,du\;:\;f\in W_2,\ f(t_i)=z_i\text{ pour }i=1,\dots,n\Big\},
+\]
+où $W_2$ est l'espace des fonctions de carré de dérivée seconde intégrable (proposition \ref{prop:w2}). Ce problème porte sur une infinité de fonctions candidates. Schoenberg a montré en 1964 que son minimum existe, qu'il est unique et que c'est la spline cubique naturelle de la proposition \ref{prop:decompte} (exercice \ref{exo:schoenberg}). La latte retrouve d'elle-même les polynômes de degré $3$ par morceaux.
+
+\subsection{Tenir compte des erreurs de mesure}
+
+Le statisticien, lui, ne croit pas ses points. Il observe
+\[
+  y_i=f(t_i)+\varepsilon_i,\qquad i=1,\dots,n,
+\]
+avec des erreurs $\varepsilon_i$ indépendantes, centrées, de variance $\sigma^2$. Interpoler les $y_i$ reproduit le bruit. L'idée de Wahba est de ne plus passer exactement par les points, mais près d'eux, en refusant une courbure trop grande. On cherche $f$ qui minimise
+\[
+  J_\lambda(f)=\frac1n\sum_{i=1}^n\big(y_i-f(t_i)\big)^2+\lambda\int_0^1f''(u)^2\,du ,
+\]
+où $\lambda>0$ règle le compromis entre fidélité aux données et régularité. Quand $\lambda\to0$, on retrouve la spline d'interpolation ; quand $\lambda\to\infty$, la pénalité impose $f''=0$ et l'on obtient une droite (remarque \ref{rem:limites}). C'est le problème que Wahba étudie dans son livre de 1990. Encore faut-il savoir dans quel espace le poser pour qu'il ait un sens (section 2) ; on verra ensuite à quoi ressemble sa solution (section 3), puis comment choisir $\lambda$ (section 4).
+
+% ==========================================================
+\section{Espaces de Hilbert à noyau reproduisant}
+% ==========================================================
+
+Le problème fait intervenir les valeurs $f(t_i)$. Dans $L^2([0,1])$, une « fonction » n'a pas de valeur en un point, et la fonctionnelle $f\mapsto f(t)$ n'a même pas de sens. Il faut un espace de Hilbert où évaluer est continu.
+
+\begin{definition}
+Soit $T$ un ensemble. Un \emph{espace de Hilbert à noyau reproduisant} sur $T$ est un espace de Hilbert $\Hc$ de fonctions $T\to\R$ dans lequel, pour tout $t\in T$, la forme linéaire d'évaluation $f\mapsto f(t)$ est continue.
+\end{definition}
+
+\begin{proposition}\label{prop:noyau}
+Soit $\Hc$ un espace de Hilbert à noyau reproduisant sur $T$. Pour tout $t\in T$, il existe un unique $R_t\in\Hc$ tel que $f(t)=\ps f{R_t}$ pour tout $f\in\Hc$. La fonction $R(s,t)=\ps{R_s}{R_t}$, appelée \emph{noyau reproduisant}, vérifie :
+\begin{enumerate}[nosep]
+\item $R(s,t)=R_t(s)=R(t,s)$ ;
+\item pour tous $t_1,\dots,t_n\in T$ et $a_1,\dots,a_n\in\R$, $\sum_{i,j}a_ia_jR(t_i,t_j)\geq0$ ;
+\item $|f(t)|\leq\|f\|\sqrt{R(t,t)}$ ; en particulier, la convergence en norme entraîne la convergence simple, et même uniforme si $R(t,t)$ est borné.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+L'existence et l'unicité de $R_t$ sont le théorème de Riesz appliqué à la forme continue $f\mapsto f(t)$. Ensuite $R_t(s)=\ps{R_t}{R_s}=R(s,t)$, et le produit scalaire est symétrique. Pour le point 2, $\sum_{i,j}a_ia_jR(t_i,t_j)=\big\|\sum_ia_iR_{t_i}\big\|^2\geq0$. Le point 3 est l'inégalité de Cauchy-Schwarz, avec $\|R_t\|^2=R(t,t)$.
+\end{proof}
+
+Réciproquement, Aronszajn (1950) a montré que toute fonction $R$ symétrique vérifiant le point 2 est le noyau d'un unique espace de Hilbert à noyau reproduisant : on complète l'espace des combinaisons finies $\sum a_iR_{t_i}$ pour le produit scalaire $\ps{R_s}{R_t}=R(s,t)$. On n'en aura pas besoin.
+
+\begin{exemple}[le noyau $\min(s,t)$]\label{ex:brownien}
+Soit $\Hc_1$ l'espace des fonctions absolument continues sur $[0,1]$ telles que $f(0)=0$ et $f'\in L^2$, muni de $\ps fg=\int_0^1f'g'$. C'est un espace de Hilbert, isométrique à $L^2$ par $f\mapsto f'$. Comme $f(t)=\int_0^1\mathbf 1_{[0,t]}(u)f'(u)\,du$, la fonction $R_t(s)=\min(s,t)$, de dérivée $\mathbf 1_{[0,t]}$, est le représentant de l'évaluation en $t$, et le noyau est $R(s,t)=\min(s,t)$. On reconnaît la covariance du mouvement brownien ; la remarque \ref{rem:bayes} explique pourquoi.
+\end{exemple}
+
+L'espace adapté aux splines cubiques contrôle la dérivée seconde. La formule de Taylor avec reste intégral à l'ordre $2$,
+\[
+  f(t)=f(0)+tf'(0)+\int_0^1(t-u)_+f''(u)\,du ,
+\]
+sépare une fonction en une partie affine et une partie déterminée par $f''$.
+
+\begin{proposition}\label{prop:w2}
+Soit $W_2$ l'espace des fonctions $f$ sur $[0,1]$ telles que $f$ et $f'$ soient absolument continues et $f''\in L^2$, muni de
+\[
+  \|f\|^2=f(0)^2+f'(0)^2+\int_0^1f''(u)^2\,du .
+\]
+C'est un espace de Hilbert à noyau reproduisant, somme directe orthogonale de $\Hc_0=\{t\mapsto a+bt\}$ et de $\Hc_1=\{f\in W_2:f(0)=f'(0)=0\}$. Le noyau de $\Hc_1$ (pour la norme $\int(f'')^2$) est
+\[
+  R^1(s,t)=\int_0^1(s-u)_+(t-u)_+\,du=\frac{s^2t}2-\frac{s^3}6\quad\text{pour }s\leq t ,
+\]
+et celui de $W_2$ est $R(s,t)=1+st+R^1(s,t)$.
+\end{proposition}
+
+\begin{proof}
+L'application $f\mapsto(f(0),f'(0),f'')$ est une isométrie de $W_2$ sur $\R^2\times L^2$, d'inverse donnée par la formule de Taylor : $W_2$ est un espace de Hilbert. La partie affine et la partie $\int(t-u)_+f''$ sont orthogonales, car la première a $f''=0$ et la seconde $f(0)=f'(0)=0$. Pour $f\in\Hc_1$, $f(t)=\int_0^1(t-u)_+f''(u)\,du=\ps f{R^1_t}$ avec $R^1_t(s)=\int_0^1(t-u)_+(s-u)_+\,du$, qui est dans $\Hc_1$ et a pour dérivée seconde $u\mapsto(t-u)_+$. Pour $s\leq t$, le calcul donne $\int_0^s(s-u)(t-u)\,du=s^2t-(s+t)\frac{s^2}2+\frac{s^3}3=\frac{s^2t}2-\frac{s^3}6$. Enfin $\Hc_0$, de base orthonormée $(1,t)$ pour la norme $f(0)^2+f'(0)^2$, a pour noyau $1+st$, et le noyau d'une somme orthogonale est la somme des noyaux.
+\end{proof}
+
+On note $P_1$ la projection orthogonale de $W_2$ sur $\Hc_1$ ; ainsi $\|P_1f\|^2=\int_0^1(f'')^2$, et le problème du lissage s'écrit dans $W_2$.
+
+% ==========================================================
+\section{Le théorème de représentation}
+% ==========================================================
+
+On se place dans un cadre un peu plus général, celui de Wahba : $\Hc=\Hc_0\oplus\Hc_1$ est un espace de Hilbert à noyau reproduisant sur $T$, somme orthogonale d'un sous-espace $\Hc_0$ de dimension finie $M$, de base $\phi_1,\dots,\phi_M$, et de $\Hc_1$, de noyau $R^1$. On se donne des points $t_1,\dots,t_n$ et des données $y\in\R^n$, et l'on cherche à minimiser
+\[
+  J_\lambda(f)=\frac1n\sum_{i=1}^n\big(y_i-f(t_i)\big)^2+\lambda\|P_1f\|^2,\qquad f\in\Hc .
+\]
+On pose $\xi_i=R^1_{t_i}=P_1R_{t_i}$, $\Sigma=(R^1(t_i,t_j))_{i,j}$, matrice $n\times n$ positive, et $T=(\phi_\nu(t_i))_{i,\nu}$, matrice $n\times M$.
+
+\begin{theoreme}[Kimeldorf et Wahba, 1971]\label{thm:representant}
+Si $\lambda>0$ et si $T$ est de rang $M$, la fonctionnelle $J_\lambda$ a un unique minimum sur $\Hc$, de la forme
+\[
+  f_\lambda=\sum_{\nu=1}^Md_\nu\phi_\nu+\sum_{i=1}^nc_i\xi_i ,
+\]
+où $c\in\R^n$ et $d\in\R^M$ sont l'unique solution du système
+\[
+  (\Sigma+n\lambda I)\,c+T\,d=y,\qquad T^\top c=0 .
+\]
+\end{theoreme}
+
+\begin{proof}
+\emph{Réduction à la dimension finie.} Soit $V$ le sous-espace, de dimension finie, engendré par les $\phi_\nu$ et les $\xi_i$, et $p$ la projection orthogonale de $f$ sur $V$, $\rho=f-p$. Alors $\rho\perp\phi_\nu$, donc $\rho\in\Hc_1$, et $\rho\perp\xi_i$, donc $\rho(t_i)=\ps\rho{R_{t_i}}=\ps\rho{P_1R_{t_i}}=\ps\rho{\xi_i}=0$ (on a utilisé $\rho\in\Hc_1$ et le fait que $P_1$ est autoadjoint). Les valeurs $f(t_i)$ et $p(t_i)$ coïncident, et $\|P_1f\|^2=\|P_1p\|^2+\|\rho\|^2$ puisque $P_1p$ et $\rho$ sont orthogonaux dans $\Hc_1$. Donc $J_\lambda(f)=J_\lambda(p)+\lambda\|\rho\|^2\geq J_\lambda(p)$, avec égalité seulement si $\rho=0$. Un minimum, s'il existe, est donc dans $V$.
+
+\emph{Existence et unicité.} Pour $f=\sum d_\nu\phi_\nu+\sum c_i\xi_i$, on a $\big(f(t_i)\big)_i=Td+\Sigma c$ (car $\xi_j(t_i)=R^1(t_i,t_j)$) et $\|P_1f\|^2=c^\top\Sigma c$. On doit donc minimiser la forme quadratique $q(c,d)=\frac1n\|y-\Sigma c-Td\|^2+\lambda c^\top\Sigma c$. La fonctionnelle $J_\lambda$ est convexe sur $\Hc$, et même strictement : si $J_\lambda$ était affine sur un segment $[f,f+h]$, avec $h\neq0$, on aurait $P_1h=0$ et $h(t_i)=0$ pour tout $i$, c'est-à-dire $h\in\Hc_0$ et $Th_\phi=0$ pour ses coordonnées $h_\phi$ dans la base $(\phi_\nu)$ ; comme $T$ est de rang $M$, $h=0$. Une fonction strictement convexe qui tend vers l'infini à l'infini sur un espace de dimension finie atteint son minimum en un point unique. La coercivité de $J_\lambda$ sur $V$ vient de la même remarque : $J_\lambda(f)\geq\lambda\|P_1f\|^2$ contrôle la partie $\Hc_1$, et, à partie $\Hc_1$ bornée, $\frac1n\|y-Td-\Sigma c\|^2$ tend vers l'infini avec $d$ puisque $T$ est injective.
+
+\emph{Le système.} Si $(c,d)$ vérifie le système, alors pour tout $(\gamma,\delta)$, en posant $r=y-\Sigma c-Td=n\lambda c$,
+\[
+  \tfrac12\,\mathrm dq(c,d)\cdot(\gamma,\delta)=-\tfrac1n\,r^\top(\Sigma\gamma+T\delta)+\lambda c^\top\Sigma\gamma=-\lambda c^\top\Sigma\gamma-\lambda c^\top T\delta+\lambda c^\top\Sigma\gamma=0,
+\]
+puisque $c^\top T=0$. La fonction convexe $q$ a donc un point critique en $(c,d)$, qui est un minimum. Il reste à voir que le système a une solution, et une seule. Il est carré, de taille $n+M$ ; s'il a une solution pour $y=0$, alors $0=c^\top(\Sigma+n\lambda I)c+c^\top Td=c^\top\Sigma c+n\lambda\|c\|^2$, donc $c=0$, puis $Td=0$ et $d=0$. Le système homogène n'a que la solution nulle : le système est inversible.
+\end{proof}
+
+La solution est donc une combinaison de $n+M$ fonctions connues : la dimension infinie a disparu. Pour le lissage de la section 1, la forme de ces fonctions donne un résultat de Schoenberg.
+
+\begin{corollaire}[la spline de lissage cubique]\label{cor:spline}
+Dans $W_2$, avec $0<t_1<\dots<t_n<1$, $n\geq2$, et $\lambda>0$, la fonctionnelle $\frac1n\sum(y_i-f(t_i))^2+\lambda\int_0^1(f'')^2$ a un unique minimum $f_\lambda$. C'est une spline cubique naturelle : un polynôme de degré au plus $3$ sur chaque $[t_i,t_{i+1}]$, de classe $C^2$ sur $[0,1]$, et affine sur $[0,t_1]$ et sur $[t_n,1]$.
+\end{corollaire}
+
+\begin{proof}
+Ici $M=2$, $\phi_1=1$, $\phi_2=t$, et $T=(1\;t_i)$ est de rang $2$ puisque les $t_i$ sont distincts. D'après la proposition \ref{prop:w2}, $\xi_i(t)=R^1(t,t_i)$ vaut $\frac{t^2t_i}2-\frac{t^3}6$ pour $t\leq t_i$ et $\frac{t_i^2t}2-\frac{t_i^3}6$ pour $t\geq t_i$ : c'est un polynôme de degré $3$ à gauche de $t_i$ et affine à droite, et les deux expressions ont en $t_i$ la même valeur $\frac{t_i^3}3$, la même dérivée $\frac{t_i^2}2$ et la même dérivée seconde $0$. Ainsi $f_\lambda=d_1+d_2t+\sum c_i\xi_i$ est de classe $C^2$, cubique entre deux nœuds et affine sur $[t_n,1]$. Pour $t\leq t_1$, tous les $\xi_i$ sont dans leur régime cubique, et
+\[
+  \sum_ic_i\xi_i(t)=\frac{t^2}2\sum_ic_it_i-\frac{t^3}6\sum_ic_i=0,
+\]
+car la condition $T^\top c=0$ dit exactement $\sum c_i=0$ et $\sum c_it_i=0$. Donc $f_\lambda$ est affine sur $[0,t_1]$.
+\end{proof}
+
+\begin{remarque}[les deux limites]\label{rem:limites}
+Quand $\lambda\to+\infty$, la pénalité force $\int(f'')^2\to0$ : puisque $J_\lambda(f_\lambda)\leq J_\lambda(\ell)$ pour la droite des moindres carrés $\ell$, qui a $\ell''=0$, on a $\lambda\int(f_\lambda'')^2\leq\frac1n\sum(y_i-\ell(t_i))^2$, et $f_\lambda$ tend vers $\ell$. Quand $\lambda\to0$, $f_\lambda$ tend vers la spline d'interpolation de Schoenberg, qui passe par tous les points. La spline de lissage interpole donc continûment entre la régression linéaire et l'interpolation (figure \ref{fig:lissage}).
+\end{remarque}
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[xscale=4.2,yscale=2.4]
+  \draw[->,gray] (0,0) -- (3.12,0);
+  \draw[->,gray] (0,-1.3) -- (0,0.8);
+  \foreach \x in {1,2,3} {\draw[gray] (\x,-1.3) -- (\x,-1.27); \node[below,font=\scriptsize] at (\x,-1.3) {$\x$};}
+  \draw[gray] (0,-1.3) -- (3.12,-1.3);
+  \foreach \y in {-1,-0.5,0.5} \node[left,font=\scriptsize] at (0,\y) {$\y$};
+  \foreach \p in {(0.03,-0.285),(0.09,-0.481),(0.15,-0.853),(0.21,-0.999),(0.27,-1.179),(0.33,-1.038),(0.39,-0.738),(0.45,-0.814),(0.51,-0.612),(0.57,-0.679),(0.63,-0.555),(0.69,-0.5),(0.75,-0.776),(0.81,-0.181),(0.87,-0.165),(0.93,-0.087),(0.99,-0.452),(1.05,-0.397),(1.11,-0.167),(1.17,-0.031),(1.23,0.17),(1.29,0.139),(1.35,0.286),(1.41,0.082),(1.47,0.296),(1.53,0.332),(1.59,0.136),(1.65,0.624),(1.71,0.4),(1.77,0.534),(1.83,0.174),(1.89,0.151),(1.95,0.229),(2.01,0.274),(2.07,0.418),(2.13,0.337),(2.19,0.192),(2.25,0.083),(2.31,0.163),(2.37,0.504),(2.43,0.09),(2.49,0.292),(2.55,0.32),(2.61,-0.072),(2.67,0.227),(2.73,0.47),(2.79,-0.203),(2.85,0.128),(2.91,0.162),(2.97,0.012)} \fill[gray] \p circle (0.25pt and 0.45pt);
+  \draw[gray!70,thin] plot coordinates {(0.0,-0.208) (0.05,-0.335) (0.1,-0.545) (0.15,-0.844) (0.2,-0.983) (0.25,-1.135) (0.3,-1.149) (0.35,-0.921) (0.4,-0.747) (0.45,-0.797) (0.5,-0.647) (0.55,-0.651) (0.6,-0.635) (0.65,-0.501) (0.7,-0.568) (0.75,-0.743) (0.8,-0.29) (0.85,-0.136) (0.9,-0.102) (0.95,-0.2) (1.0,-0.467) (1.05,-0.399) (1.1,-0.205) (1.15,-0.077) (1.2,0.083) (1.25,0.162) (1.3,0.171) (1.35,0.269) (1.4,0.113) (1.45,0.206) (1.5,0.357) (1.55,0.233) (1.6,0.218) (1.65,0.591) (1.7,0.453) (1.75,0.497) (1.8,0.371) (1.85,0.131) (1.9,0.162) (1.95,0.226) (2.0,0.264) (2.05,0.379) (2.1,0.4) (2.15,0.29) (2.2,0.168) (2.25,0.081) (2.3,0.132) (2.35,0.434) (2.4,0.309) (2.45,0.113) (2.5,0.324) (2.55,0.305) (2.6,-0.021) (2.65,0.078) (2.7,0.439) (2.75,0.247) (2.8,-0.179) (2.85,0.107) (2.9,0.182) (2.95,0.07) (3.0,-0.074)};
+  \draw[accent2,thick] plot coordinates {(0.0,-0.895) (0.05,-0.862) (0.1,-0.828) (0.15,-0.795) (0.2,-0.762) (0.25,-0.728) (0.3,-0.694) (0.35,-0.66) (0.4,-0.625) (0.45,-0.59) (0.5,-0.554) (0.55,-0.519) (0.6,-0.483) (0.65,-0.447) (0.7,-0.411) (0.75,-0.375) (0.8,-0.339) (0.85,-0.303) (0.9,-0.268) (0.95,-0.233) (1.0,-0.199) (1.05,-0.165) (1.1,-0.132) (1.15,-0.1) (1.2,-0.069) (1.25,-0.038) (1.3,-0.01) (1.35,0.018) (1.4,0.044) (1.45,0.069) (1.5,0.092) (1.55,0.113) (1.6,0.133) (1.65,0.151) (1.7,0.168) (1.75,0.183) (1.8,0.196) (1.85,0.208) (1.9,0.218) (1.95,0.227) (2.0,0.234) (2.05,0.24) (2.1,0.245) (2.15,0.249) (2.2,0.251) (2.25,0.253) (2.3,0.254) (2.35,0.254) (2.4,0.254) (2.45,0.252) (2.5,0.251) (2.55,0.248) (2.6,0.246) (2.65,0.243) (2.7,0.239) (2.75,0.236) (2.8,0.232) (2.85,0.228) (2.9,0.224) (2.95,0.221) (3.0,0.217)};
+  \draw[black,dashed,thick] plot coordinates {(0.0,0.0) (0.05,-0.366) (0.1,-0.629) (0.15,-0.808) (0.2,-0.921) (0.25,-0.981) (0.3,-1.0) (0.35,-0.988) (0.4,-0.952) (0.45,-0.899) (0.5,-0.833) (0.55,-0.76) (0.6,-0.682) (0.65,-0.602) (0.7,-0.522) (0.75,-0.443) (0.8,-0.367) (0.85,-0.294) (0.9,-0.226) (0.95,-0.162) (1.0,-0.103) (1.05,-0.048) (1.1,0.001) (1.15,0.046) (1.2,0.086) (1.25,0.122) (1.3,0.154) (1.35,0.182) (1.4,0.206) (1.45,0.227) (1.5,0.244) (1.55,0.259) (1.6,0.271) (1.65,0.28) (1.7,0.287) (1.75,0.293) (1.8,0.296) (1.85,0.298) (1.9,0.299) (1.95,0.298) (2.0,0.296) (2.05,0.293) (2.1,0.29) (2.15,0.285) (2.2,0.28) (2.25,0.275) (2.3,0.269) (2.35,0.262) (2.4,0.256) (2.45,0.249) (2.5,0.242) (2.55,0.235) (2.6,0.228) (2.65,0.22) (2.7,0.213) (2.75,0.206) (2.8,0.199) (2.85,0.192) (2.9,0.185) (2.95,0.178) (3.0,0.171)};
+  \draw[accent,very thick] plot coordinates {(0.0,-0.287) (0.05,-0.458) (0.1,-0.624) (0.15,-0.774) (0.2,-0.89) (0.25,-0.958) (0.3,-0.974) (0.35,-0.943) (0.4,-0.884) (0.45,-0.815) (0.5,-0.746) (0.55,-0.682) (0.6,-0.623) (0.65,-0.568) (0.7,-0.512) (0.75,-0.452) (0.8,-0.385) (0.85,-0.327) (0.9,-0.289) (0.95,-0.269) (1.0,-0.25) (1.05,-0.214) (1.1,-0.154) (1.15,-0.078) (1.2,0.002) (1.25,0.076) (1.3,0.137) (1.35,0.184) (1.4,0.222) (1.45,0.258) (1.5,0.294) (1.55,0.328) (1.6,0.359) (1.65,0.384) (1.7,0.389) (1.75,0.373) (1.8,0.34) (1.85,0.305) (1.9,0.28) (1.95,0.271) (2.0,0.273) (2.05,0.275) (2.1,0.27) (2.15,0.257) (2.2,0.241) (2.25,0.232) (2.3,0.234) (2.35,0.242) (2.4,0.243) (2.45,0.237) (2.5,0.227) (2.55,0.211) (2.6,0.193) (2.65,0.179) (2.7,0.166) (2.75,0.143) (2.8,0.115) (2.85,0.094) (2.9,0.076) (2.95,0.056) (3.0,0.035)};
+  \node[accent,font=\scriptsize,right] at (2.2,-0.55) {$\lambda$ choisi par GCV};
+  \draw[accent,very thick] (2.05,-0.55) -- (2.18,-0.55);
+  \node[accent2,font=\scriptsize,right] at (2.2,-0.75) {$\lambda$ trop grand};
+  \draw[accent2,thick] (2.05,-0.75) -- (2.18,-0.75);
+  \node[gray,font=\scriptsize,right] at (2.2,-0.95) {$\lambda$ trop petit};
+  \draw[gray!70] (2.05,-0.95) -- (2.18,-0.95);
+  \node[font=\scriptsize,right] at (2.2,-1.15) {fonction $f$};
+  \draw[dashed,thick] (2.05,-1.15) -- (2.18,-1.15);
+\end{tikzpicture}
+\caption{Cinquante observations bruitées ($\sigma=0{,}2$) de la fonction $f(x)=4{,}26\,(e^{-x}-4e^{-2x}+3e^{-3x})$ de l'exemple de Wahba, et trois splines de lissage cubiques : $\lambda$ mille fois trop petit (presque une interpolation), mille fois trop grand (presque une droite), et $\lambda$ choisi par validation croisée généralisée.}\label{fig:lissage}
+\end{figure}
+
+% ==========================================================
+\section{Choisir \texorpdfstring{$\lambda$}{lambda} : la validation croisée}
+% ==========================================================
+
+La figure \ref{fig:lissage} montre qu'un mauvais choix de $\lambda$ se voit tout de suite. Comme on ne connaît pas $f$, on ne peut pas mesurer l'erreur. Wahba et Wold ont proposé en 1975 de la simuler : on retire le point $k$, on calcule la spline de lissage des $n-1$ points restants, on mesure l'écart entre sa valeur en $t_k$ et $y_k$, et l'on fait la moyenne des carrés de ces écarts sur $k$. On retient le $\lambda$ qui rend cette moyenne minimale. C'est la \emph{validation croisée ordinaire}, ou « leave-one-out ».
+
+D'après le théorème \ref{thm:representant}, les valeurs ajustées dépendent linéairement des données : il existe une matrice $A(\lambda)$, la \emph{matrice d'influence}, telle que $\big(f_\lambda(t_1),\dots,f_\lambda(t_n)\big)^\top=A(\lambda)\,y$. On note $a_{kk}(\lambda)$ ses coefficients diagonaux, et $f_\lambda^{[k]}$ le minimum de la fonctionnelle où l'on a retiré le terme $k$ de la somme.
+
+\begin{lemme}[« leave-one-out »]\label{lem:loo}
+Remplaçons la donnée $y_k$ par la valeur prédite $\tilde y_k=f_\lambda^{[k]}(t_k)$, sans toucher aux autres. Le minimum de la fonctionnelle complète pour ces nouvelles données est encore $f_\lambda^{[k]}$.
+\end{lemme}
+
+\begin{proof}
+Notons $h=f_\lambda^{[k]}$ et $K(f)=\frac1n\sum_{i\neq k}(y_i-f(t_i))^2+\lambda\|P_1f\|^2$, que $h$ minimise. Pour tout $f$, la fonctionnelle complète, avec $\tilde y_k$, vaut $\frac1n(\tilde y_k-f(t_k))^2+K(f)\geq K(f)\geq K(h)$, et en $f=h$ elle vaut $0+K(h)$. Donc $h$ la minimise.
+\end{proof}
+
+\begin{theoreme}[l'identité de la validation croisée]\label{thm:ocv}
+Si $a_{kk}(\lambda)<1$ pour tout $k$,
+\[
+  V_0(\lambda):=\frac1n\sum_{k=1}^n\big(y_k-f^{[k]}_\lambda(t_k)\big)^2=\frac1n\sum_{k=1}^n\frac{\big(y_k-f_\lambda(t_k)\big)^2}{\big(1-a_{kk}(\lambda)\big)^2} .
+\]
+\end{theoreme}
+
+\begin{proof}
+Fixons $k$ et regardons $f_\lambda(t_k)$ comme fonction de la seule donnée $y_k$, les autres étant fixées. C'est une fonction affine, de pente $a_{kk}$, puisque la $k$-ième ligne de $A(\lambda)y$ dépend de $y_k$ par le coefficient $a_{kk}$. D'après le lemme \ref{lem:loo}, elle prend la valeur $\tilde y_k=f^{[k]}_\lambda(t_k)$ quand $y_k$ est remplacé par $\tilde y_k$. Donc $f_\lambda(t_k)-\tilde y_k=a_{kk}(y_k-\tilde y_k)$, c'est-à-dire
+\[
+  y_k-f_\lambda(t_k)=(1-a_{kk})\,(y_k-\tilde y_k) ,
+\]
+et l'on divise par $1-a_{kk}\neq0$.
+\end{proof}
+
+L'identité dispense de résoudre $n$ problèmes : un seul ajustement et la diagonale de $A(\lambda)$ suffisent. Mais la validation croisée ordinaire n'est pas invariante par changement de base orthonormée des données, et elle se comporte mal quand les $a_{kk}$ sont très inégaux. Craven et Wahba remplacent chaque $a_{kk}$ par leur moyenne $\frac1n\tr A(\lambda)$.
+
+\begin{definition}
+La fonction de \emph{validation croisée généralisée} (GCV) est
+\[
+  V(\lambda)=\frac{\frac1n\big\|(I-A(\lambda))\,y\big\|^2}{\Big(\frac1n\tr\big(I-A(\lambda)\big)\Big)^2} ,
+\]
+et l'on choisit $\lambda$ qui la minimise.
+\end{definition}
+
+La quantité $\tr A(\lambda)$ s'interprète comme un nombre de degrés de liberté : elle vaut $n$ pour l'interpolation ($\lambda\to0$) et $2$ pour la droite des moindres carrés ($\lambda\to\infty$), puisque $A$ est alors la projection orthogonale sur un plan de $\R^n$.
+
+\begin{exemple}\label{ex:gcv}
+Pour les données de la figure \ref{fig:lissage}, l'abscisse étant ramenée à $[0,1]$, $V(\lambda)$ atteint son minimum en $\lambda\approx10^{-6}$ (figure \ref{fig:gcv}), avec $\tr A\approx12$ : la spline retenue a environ douze degrés de liberté. La valeur minimale $V(\hat\lambda)\approx0{,}037$ est proche de la vraie variance du bruit, $\sigma^2=0{,}04$ : quand $\lambda$ est bien choisi, les résidus ne contiennent plus guère que le bruit, et $V(\lambda)$ en estime la variance.
+\end{exemple}
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[xscale=0.85,yscale=50]
+  \draw[->,gray] (-9.2,0.025) -- (-0.7,0.025) node[right,font=\small] {$\log_{10}\lambda$};
+  \draw[->,gray] (-9.2,0.025) -- (-9.2,0.102);
+  \foreach \x in {-9,-7,-5,-3,-1} \node[below,font=\scriptsize] at (\x,0.025) {$\x$};
+  \foreach \y in {0.04,0.06,0.08,0.1} \node[left,font=\scriptsize] at (-9.2,\y) {$\y$};
+  \draw[gray!40,dashed] (-9.2,0.04) -- (-1,0.04) node[right,font=\scriptsize,black] {$\sigma^2$};
+  \draw[accent,thick] plot coordinates {(-9.0,0.0575) (-8.75,0.0564) (-8.5,0.0547) (-8.25,0.0524) (-8.0,0.0497) (-7.75,0.0468) (-7.5,0.044) (-7.25,0.0415) (-7.0,0.0395) (-6.75,0.0383) (-6.5,0.0376) (-6.25,0.0374) (-6.0,0.0374) (-5.75,0.0376) (-5.5,0.0381) (-5.25,0.0389) (-5.0,0.0399) (-4.75,0.041) (-4.5,0.0423) (-4.25,0.0438) (-4.0,0.0457) (-3.75,0.048) (-3.5,0.0506) (-3.25,0.0538) (-3.0,0.058) (-2.75,0.0639) (-2.5,0.0712) (-2.25,0.079) (-2.0,0.0857) (-1.75,0.0907) (-1.5,0.0941) (-1.25,0.0962) (-1.0,0.0974)};
+  \fill[accent] (-6,0.0374) circle (0.06 and 0.0012);
+  \node[accent,font=\scriptsize,below] at (-6,0.0355) {$\hat\lambda\approx10^{-6}$};
+\end{tikzpicture}
+\caption{La fonction de validation croisée généralisée $V(\lambda)$ pour les données de la figure \ref{fig:lissage}. Son minimum, proche de la variance du bruit, désigne le paramètre de lissage.}\label{fig:gcv}
+\end{figure}
+
+\begin{remarque}[le point de vue bayésien]\label{rem:bayes}
+Kimeldorf et Wahba ont aussi montré que la spline de lissage est une estimation bayésienne. Supposons $f(t)=\theta_0+\theta_1t+\sqrt b\,X(t)$, où $X$ est le mouvement brownien intégré une fois, processus gaussien centré de covariance $R^1(s,t)$, indépendant du bruit, et $(\theta_0,\theta_1)$ inconnu sans information a priori. L'espérance conditionnelle de $f(t)$ sachant les données est alors $f_\lambda(t)$, pour $\lambda=\frac{\sigma^2}{nb}$. Le noyau reproduisant de l'espace est la covariance du processus, comme $\min(s,t)$ est celle du mouvement brownien dans l'exemple \ref{ex:brownien}. Choisir $\lambda$, c'est estimer le rapport du bruit au signal.
+\end{remarque}
+
+\begin{remarque}[et aujourd'hui]\label{rem:noyaux}
+Le théorème \ref{thm:representant} ne dépend que du noyau $R$ : il suffit de connaître les produits scalaires $R(t_i,t_j)$ pour calculer la solution. C'est l'« astuce du noyau » des méthodes d'apprentissage. Les machines à vecteurs de support (SVM), qui classent des données en minimisant une perte plus $\lambda$ fois une norme dans un espace à noyau reproduisant, relèvent du même théorème : leur solution est une combinaison des $R_{t_i}$. Les splines de plaque mince, qui pénalisent $\iint\big(f_{xx}^2+2f_{xy}^2+f_{yy}^2\big)$ en dimension $2$, servent à déformer des images et à interpoler des cartes.
+\end{remarque}
+
+% ==========================================================
+\section{Exercices}
+% ==========================================================
+
+\begin{exercice}\label{exo:schoenberg}
+\emph{Le théorème de Schoenberg.} Soit $0<t_1<\dots<t_n<1$ avec $n\geq2$, et $s$ la spline cubique naturelle qui interpole des valeurs $z_i$ aux $t_i$. Montrer que pour toute $g\in W_2$ telle que $g(t_i)=z_i$, $\int_0^1(g'')^2\geq\int_0^1(s'')^2$, avec égalité si et seulement si $g=s$. \emph{Indication :} intégrer $\int s''(g''-s'')$ par parties sur chaque intervalle.
+\end{exercice}
+
+\begin{exercice}\label{exo:influence}
+Montrer que la matrice d'influence s'écrit $A(\lambda)=I-n\lambda\,Q_2\big(Q_2^\top(\Sigma+n\lambda I)Q_2\big)^{-1}Q_2^\top$, où $Q_2$ est une matrice $n\times(n-M)$ dont les colonnes forment une base orthonormée de l'orthogonal de l'image de $T$. En déduire que $A(\lambda)$ est symétrique et que ses valeurs propres sont dans $[0,1]$.
+\end{exercice}
+
+\begin{exercice}\label{exo:ridge}
+\emph{La régression ridge.} Soit $X$ une matrice $n\times p$ et $y\in\R^n$. Montrer que $\beta\mapsto\frac1n\|y-X\beta\|^2+\lambda\|\beta\|^2$ a un unique minimum, $\hat\beta=(X^\top X+n\lambda I)^{-1}X^\top y$, et qu'il est dans l'image de $X^\top$. Quel est le noyau reproduisant sous-jacent ?
+\end{exercice}
+
+\begin{exercice}\label{exo:brownien}
+Vérifier que $\min(s,t)$ est un noyau positif en écrivant $\sum_{i,j}a_ia_j\min(t_i,t_j)=\int_0^1\big(\sum_ia_i\mathbf 1_{[0,t_i]}\big)^2$.
+\end{exercice}
+
+\begin{exercice}\label{exo:wahba}
+\emph{Le problème de Wahba (1965).} Un satellite observe $m$ étoiles dans des directions unitaires $v_1,\dots,v_m\in\R^3$ (dans son repère), alors que leurs directions dans un repère fixe sont $w_1,\dots,w_m$. On cherche la matrice orthogonale $Q$ qui minimise $\sum_ka_k\|w_k-Qv_k\|^2$, avec des poids $a_k>0$. On pose $B=\sum_ka_kw_kv_k^\top$ et l'on écrit sa décomposition polaire $B=OS$, avec $O$ orthogonale et $S$ symétrique positive. Montrer que $Q=O$ convient, et que c'est l'unique solution quand $B$ est inversible.
+\end{exercice}
+
+% ==========================================================
+\section{Corrigés}
+% ==========================================================
+
+\paragraph{Exercice 1.} Posons $h=g-s$, qui s'annule aux $t_i$. Alors $\int(g'')^2=\int(s'')^2+2\int s''h''+\int(h'')^2$. Sur $[0,t_1]$ et $[t_n,1]$, $s''=0$. Sur $[t_i,t_{i+1}]$, $s'''$ est une constante $\kappa_i$, et une intégration par parties donne $\int_{t_i}^{t_{i+1}}s''h''=[s''h']_{t_i}^{t_{i+1}}-\kappa_i\big(h(t_{i+1})-h(t_i)\big)=[s''h']_{t_i}^{t_{i+1}}$. En sommant, les termes de bord se télescopent, car $s''$ et $h'$ sont continues, et il reste $s''(t_n)h'(t_n)-s''(t_1)h'(t_1)=0$ puisque $s''(t_1)=s''(t_n)=0$ (la spline est affine au-delà). Donc $\int(g'')^2=\int(s'')^2+\int(h'')^2$. L'égalité impose $h''=0$, donc $h$ affine, nulle en deux points : $h=0$.
+
+\paragraph{Exercice 2.} D'après le système du théorème \ref{thm:representant}, $T^\top c=0$ donne $c=Q_2\gamma$ pour un $\gamma\in\R^{n-M}$. En multipliant $(\Sigma+n\lambda I)c+Td=y$ par $Q_2^\top$, qui annule $T$, on obtient $\gamma=(Q_2^\top MQ_2)^{-1}Q_2^\top y$ avec $M=\Sigma+n\lambda I$. Les valeurs ajustées sont $Td+\Sigma c=y-n\lambda c$, d'où $(I-A)y=n\lambda Q_2(Q_2^\top MQ_2)^{-1}Q_2^\top y$. La matrice $I-A$ est symétrique positive. Comme $Q_2^\top MQ_2\succeq n\lambda I$, ses valeurs propres sont dans $[0,1]$, et celles de $A$ aussi.
+
+\paragraph{Exercice 3.} La fonction est strictement convexe et coercive ; son gradient s'annule en $\frac2n X^\top(X\beta-y)+2\lambda\beta=0$, d'où la formule. Elle se réécrit $\hat\beta=X^\top(XX^\top+n\lambda I)^{-1}y$, qui est dans l'image de $X^\top$ : c'est le théorème de représentation pour $\Hc=\R^p$, les fonctionnelles $L_i\beta=\ps{x_i}\beta$ ayant pour représentants les lignes $x_i$ de $X$, et le noyau étant $R(i,j)=\ps{x_i}{x_j}$, la matrice de Gram $XX^\top$.
+
+\paragraph{Exercice 4.} Comme $\min(t_i,t_j)=\int_0^1\mathbf 1_{[0,t_i]}\mathbf 1_{[0,t_j]}$, la somme vaut $\int_0^1\big(\sum_ia_i\mathbf 1_{[0,t_i]}\big)^2\geq0$. C'est la proposition \ref{prop:noyau} pour l'espace $\Hc_1$ de l'exemple \ref{ex:brownien}, où $R_{t_i}'=\mathbf 1_{[0,t_i]}$.
+
+\paragraph{Exercice 5.} Comme les vecteurs sont unitaires, $\|w_k-Qv_k\|^2=2-2\,w_k^\top Qv_k$, et il s'agit de maximiser $\sum_ka_kw_k^\top Qv_k=\tr(B^\top Q)=\tr(SO^\top Q)$. La matrice $P=O^\top Q$ parcourt le groupe orthogonal quand $Q$ le parcourt. Dans une base orthonormée $(e_j)$ où $S$ est diagonale, de valeurs propres $s_j\geq0$, on a $\tr(SP)=\sum_js_j\,e_j^\top Pe_j\leq\sum_js_j$, puisque $|e_j^\top Pe_j|\leq\|Pe_j\|=1$. L'égalité a lieu pour $P=I$, c'est-à-dire $Q=O$. Si $B$ est inversible, les $s_j$ sont strictement positifs, et l'égalité impose $Pe_j=e_j$ pour tout $j$, donc $P=I$. Si l'on veut une rotation ($\det Q=1$) et que $\det O=-1$, il faut corriger le signe d'une colonne, celle de la plus petite valeur singulière : c'est la variante que résolvent les logiciels d'attitude de satellite.
+
+\begin{thebibliography}{9}
+\bibitem{wahba} G. Wahba, \emph{Spline Models for Observational Data}, CBMS-NSF Regional Conference Series in Applied Mathematics 59, SIAM, 1990, chapitres 1 et 4.
+\bibitem{kw} G. Kimeldorf, G. Wahba, \emph{Some results on Tchebycheffian spline functions}, Journal of Mathematical Analysis and Applications 33 (1971), pp. 82-95.
+\bibitem{cw} P. Craven, G. Wahba, \emph{Smoothing noisy data with spline functions}, Numerische Mathematik 31 (1979), pp. 377-403.
+\bibitem{schoenberg} I. J. Schoenberg, \emph{Spline functions and the problem of graduation}, Proceedings of the National Academy of Sciences 52 (1964), pp. 947-950.
+\bibitem{aronszajn} N. Aronszajn, \emph{Theory of reproducing kernels}, Transactions of the American Mathematical Society 68 (1950), pp. 337-404.
+\bibitem{wahba65} G. Wahba, \emph{A least squares estimate of satellite attitude}, problème 65-1, SIAM Review 7 (1965), p. 409.
+\bibitem{ww} G. Wahba, S. Wold, \emph{A completely automatic French curve: fitting spline functions by cross-validation}, Communications in Statistics 4 (1975), pp. 1-17.
+\bibitem{wwe} G. Wahba, J. Wendelberger, \emph{Some new mathematical methods for variational objective analysis using splines and cross validation}, Monthly Weather Review 108 (1980), pp. 1122-1143.
+\bibitem{wgk} G. Wahba, Y. Wang, C. Gu, R. Klein, B. Klein, \emph{Structured machine learning for « soft » classification with smoothing spline ANOVA and stacked tuning, testing and evaluation}, Advances in Neural Information Processing Systems 6 (1994), pp. 415-422.
+\bibitem{bnf} M. Doumic, \emph{Les travaux de Grace Wahba}, séance du cycle « Un texte, une aventure mathématique », Bibliothèque nationale de France, décembre 2026 (vidéo sur la chaîne YouTube de la BnF).
+\end{thebibliography}
+
+\paragraph{Source.} Le livre de Grace Wahba, chapitres 1 (noyaux reproduisants, problème du lissage, théorème de représentation) et 4 (validation croisée), et la séance de la BnF qui lui était consacrée, dont la section 1 reprend le plan : les deux exemples, le décompte des coefficients des splines par morceaux, la latte souple, le lissage, la validation croisée, et le problème de 1965. La fiche réorganise la matière autour de la leçon sur les espaces de Hilbert, démontre l'existence et l'unicité du minimum (le livre les suppose), et recalcule un exemple numérique dans l'esprit de celui du livre.
+
+\end{document}

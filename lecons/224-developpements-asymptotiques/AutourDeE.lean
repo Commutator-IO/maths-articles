@@ -84,7 +84,7 @@ theorem one_add_inv_pow_lt_exp (n : ℕ) (hn : 1 ≤ n) : (1 + 1 / (n : ℝ)) ^ 
     linarith [add_one_lt_exp (x := 1 / (n : ℝ)) (by positivity)]
   calc (1 + 1 / (n : ℝ)) ^ n < (exp (1 / n)) ^ n :=
         pow_lt_pow_left₀ h1 (by positivity) (by omega)
-    _ = exp 1 := by rw [← exp_nat_mul]; congr 1; field_simp
+    _ = exp 1 := by rw [← exp_natCast_mul]; congr 1; field_simp
 
 /-- La suite `u n = n^n / n!` de la section 2. -/
 def u (n : ℕ) : ℝ := (n : ℝ) ^ n / n !
@@ -282,7 +282,7 @@ theorem moyG_eq_moyA_iff (hs : s.Nonempty) (ha : ∀ i ∈ s, 0 < a i) :
 /-- **Théorème 3.2** : `h ≤ g` (`Real.harm_mean_le_geom_mean_weighted` de Mathlib). -/
 theorem moyH_le_moyG (hs : s.Nonempty) (ha : ∀ i ∈ s, 0 < a i) : moyH s a ≤ moyG s a := by
   have : (0 : ℝ) < s.card := by exact_mod_cast hs.card_pos
-  have h := Real.harm_mean_le_geom_mean_weighted s (fun _ => (1 : ℝ) / s.card) a hs
+  have h := Real.harm_mean_le_geom_mean_weighted s (fun _ => (1 : ℝ) / s.card) a
     (fun _ _ => by positivity) (sum_weights hs) ha
   have e : moyH s a = (∑ i ∈ s, (1 : ℝ) / s.card / a i)⁻¹ := by
     rw [moyH, ← inv_div, sum_div]
