@@ -1005,7 +1005,7 @@ ${meta}
 <body>
 <main class="ix-main">
 <h1>Leçons d'agrégation</h1>
-<p class="ix-lede">Des fiches pour préparer l'oral de l'agrégation externe de mathématiques, rangées par leçon. La plupart reprennent, au niveau du concours, des feuilles d'exercices de terminale S de 2003 ou des notes d'étudiant ; plusieurs ont leurs énoncés vérifiés en Lean. Chaque fiche se lit ici, composée depuis sa source LaTeX, avec le PDF et la source à côté.</p>
+<p class="ix-lede">Des fiches pour préparer l'oral de l'agrégation externe de mathématiques, rangées par leçon. La plupart reprennent, au niveau du concours, des feuilles d'exercices de terminale S de 2003 ou des notes d'étudiant, et d'autres des exposés mathématiques suivis depuis 2026 ; plusieurs ont leurs énoncés vérifiés en Lean. Chaque fiche se lit ici, composée depuis sa source LaTeX, avec le PDF et la source à côté.</p>
 ${alg.length ? `<p class="ix-epreuve">Algèbre et géométrie</p>${alg.map(card).join('')}` : ''}
 ${ana.length ? `<p class="ix-epreuve">Analyse et probabilités</p>${ana.map(card).join('')}` : ''}
 ${others ? `<p class="ix-epreuve">Les mêmes fiches servent aussi pour</p><ul class="ix-others">${others}</ul>` : ''}
