@@ -1,0 +1,297 @@
+% Se positionner par satellite : moindres carrés, Gauss-Newton et mode commun
+% Compile avec pdflatex, xelatex ou lualatex.
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[utf8]{inputenc}
+  \usepackage[T1]{fontenc}
+  \IfFileExists{lmodern.sty}{\usepackage{lmodern}}{}
+  \usepackage[french]{babel}
+\else
+  \usepackage{fontspec}
+  \usepackage{polyglossia}
+  \setdefaultlanguage{french}
+\fi
+\usepackage[margin=2.6cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage{tikz}
+\input{../figures/tikz-setup.tex}
+\usepackage[hidelinks]{hyperref}
+\emergencystretch=1.5em
+
+% ---------- Environnements ----------
+\theoremstyle{plain}
+\newtheorem{theoreme}{Théorème}[section]
+\newtheorem{proposition}[theoreme]{Proposition}
+\newtheorem{lemme}[theoreme]{Lemme}
+\newtheorem{corollaire}[theoreme]{Corollaire}
+\theoremstyle{definition}
+\newtheorem{definition}[theoreme]{Définition}
+\newtheorem{exemple}[theoreme]{Exemple}
+\newtheorem{exercice}{Exercice}
+\theoremstyle{remark}
+\newtheorem{remarque}[theoreme]{Remarque}
+
+% ---------- Notations ----------
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\un}{\mathbf 1}
+\newcommand{\mink}[2]{\langle #1,#2\rangle_{\mathrm M}}
+\newcommand{\tr}{\operatorname{tr}}
+
+\title{Se positionner par satellite\\[2pt]
+\large Moindres carrés, méthode de Gauss-Newton et mode commun, d'après un TIPE sur le GNSS}
+\author{Michel Hua}
+\date{Décembre 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Un récepteur GPS ne mesure pas des distances, mais des temps de trajet datés par sa propre horloge, qui n'est pas juste. Il cherche donc quatre inconnues, sa position et l'avance de son horloge, à partir de mesures entachées d'erreurs : c'est un problème de moindres carrés non linéaire, que l'on résout par la méthode de Gauss-Newton. On en tire une conséquence qui contredit une phrase souvent lue. Sans correction relativiste, les horloges des satellites prendraient bien $38{,}6$ microsecondes d'avance par jour, soit $11{,}6$ kilomètres de trajet pour la lumière. Mais une erreur commune à tous les satellites est absorbée par l'inconnue d'horloge et ne déplace pas la position calculée : seule la part qui diffère d'un satellite à l'autre se paie. La fiche suit un TIPE de 2026 consacré à cette question.
+\end{abstract}
+
+\paragraph{Leçons concernées.} 219 (Extremums : existence, caractérisation, recherche. Exemples et applications), 226 (Suites définies par une relation de récurrence $u_{n+1}=f(u_n)$, résolution approchée d'équations), 162 (Systèmes d'équations linéaires) et 233 (Analyse numérique matricielle).
+
+\paragraph{Développements possibles.} Les moindres carrés et la convergence quadratique de Gauss-Newton (théorème \ref{thm:mc} et théorème \ref{thm:gn}) ; la solution exacte de Bancroft (proposition \ref{prop:bancroft}) ; le théorème du mode commun et l'effet de la redondance (théorème \ref{thm:mode}, proposition \ref{prop:redondance}). Le fichier \texttt{PositionnementGNSS.lean} vérifie avec Mathlib la caractérisation des moindres carrés par les équations normales, le théorème du mode commun sous ses deux formes, l'algèbre de Bancroft, l'équation de Kepler par le point fixe et le calcul des $38{,}6$ microsecondes.
+
+\paragraph{Prérequis.} Produit scalaire et projection orthogonale dans $\R^n$, matrices symétriques positives, inversion locale et formule de Taylor, théorème du point fixe de Banach.
+
+\paragraph{Notations.} On note $\|\cdot\|$ la norme euclidienne, $\un=(1,\dots,1)^\top$, et $A\preceq B$ si $B-A$ est symétrique positive. La vitesse de la lumière est $c=299\,792\,458$ m/s.
+
+\tableofcontents
+
+% ==========================================================
+\section{Le problème}
+% ==========================================================
+
+\subsection{Pseudodistances}
+
+Le satellite $i$, en position connue $X_i\in\R^3$, émet un signal daté par son horloge. Le récepteur, en position inconnue $X$, date la réception avec la sienne, qui avance de $b$ secondes sur le temps du système. Multiplié par $c$, l'écart entre les deux dates n'est pas la distance $\|X_i-X\|$, mais la \emph{pseudodistance}
+\[
+  P_i=\|X_i-X\|+d,\qquad d=cb .
+\]
+Le point décisif est que $d$ est le même pour tous les satellites, puisque c'est la même horloge qui date toutes les réceptions. Les inconnues sont $u=(X,d)\in\R^4$ : il faut au moins quatre satellites (figure \ref{fig:pseudo}).
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[scale=0.62]
+  \begin{scope}
+  \clip (-3.4,-2.2) rectangle (3.4,2.2);
+  \draw[accent,thick] (-3,4) circle (5);
+  \draw[accent,thick] (1,5) circle ({sqrt(26)});
+  \draw[accent,thick] (4,3.5) circle ({sqrt(28.25)});
+  \draw[accent2,dashed,thick] (-3,4) circle (5.8);
+  \draw[accent2,dashed,thick] (1,5) circle ({sqrt(26)+0.8});
+  \draw[accent2,dashed,thick] (4,3.5) circle ({sqrt(28.25)+0.8});
+  \end{scope}
+  \draw[gray] (-3.4,-2.2) rectangle (3.4,2.2);
+  \fill (0,0) circle (2.5pt) node[below right,font=\small] {$X$};
+  \node[font=\small,accent,anchor=south west] at (-3.4,2.25) {rayons $\|X_i-X\|$};
+  \node[font=\small,accent2,anchor=north east] at (3.4,-2.25) {rayons $P_i=\|X_i-X\|+d$};
+\end{tikzpicture}
+\caption{Analogue plan, avec trois émetteurs situés hors du cadre, en haut. Les cercles de rayons $\|X_i-X\|$ (traits pleins) passent par le récepteur $X$ ; ceux de rayons $P_i$, gonflés du même $d$ (tirets), ne se coupent plus en un point. Le récepteur cherche à la fois $X$ et le $d$ qui fait concourir les cercles.}\label{fig:pseudo}
+\end{figure}
+
+\subsection{Le chiffre des onze kilomètres}
+
+La relativité générale prédit qu'une horloge immobile au potentiel gravitationnel $\Phi$, ou animée d'une vitesse $v$, bat au rythme $\frac{d\tau}{dt}\approx1+\frac{\Phi}{c^2}-\frac{v^2}{2c^2}$. On admettra cette formule, valable au premier ordre en champ faible. Sur une orbite circulaire de rayon $a=26\,559{,}8$ km autour de la Terre, de paramètre gravitationnel $\mu=3{,}986\,005\cdot10^{14}$ m$^3$/s$^2$, on a $\Phi=-\mu/a$ et $v^2=\mu/a$. Comparée à une horloge posée sur le géoïde, de potentiel $W_0$ avec $W_0/c^2=-6{,}9693\cdot10^{-10}$, l'horloge du satellite avance de
+\[
+  \frac{\Delta f}f=-\frac{3\mu}{2ac^2}-\frac{W_0}{c^2}\approx4{,}46\cdot10^{-10},
+\]
+soit $38{,}6$ microsecondes par jour (exercice \ref{exo:taux}). La lumière parcourt en $38{,}6$ µs une distance de $11{,}6$ km. D'où la phrase qu'on lit partout : sans correction relativiste, le GPS dériverait de onze kilomètres par jour. Le calcul est juste. La section \ref{sec:mode} montre que la conclusion ne l'est pas.
+
+% ==========================================================
+\section{Résolutions exactes}
+% ==========================================================
+
+\subsection{Trois sphères}
+
+Si l'horloge du récepteur était juste ($d=0$), trois satellites suffiraient : $X$ serait à l'intersection de trois sphères. En soustrayant l'équation $\|X_1-X\|^2=\rho_1^2$ des autres, le terme $\|X\|^2$ disparaît :
+\[
+  2\,(X_i-X_1)\cdot X=\|X_i\|^2-\|X_1\|^2-(\rho_i^2-\rho_1^2),\qquad i=2,3 .
+\]
+Deux équations linéaires indépendantes (si les satellites ne sont pas alignés) laissent une droite, que l'on coupe avec une des sphères : on trouve en général deux points, dont un seul est près de la Terre.
+
+\subsection{Quatre satellites : la solution de Bancroft}
+
+Avec l'inconnue d'horloge, le même procédé marche ; Bancroft (1985) en a donné une écriture compacte. On munit $\R^4$ de la forme de Minkowski $\mink ab=a_1b_1+a_2b_2+a_3b_3-a_4b_4$, de matrice $M=\operatorname{diag}(1,1,1,-1)$. Avec $a_i=(X_i,P_i)$ et $u=(X,d)$,
+\[
+  \mink{u-a_i}{u-a_i}=\|X-X_i\|^2-(P_i-d)^2 ,
+\]
+qui est nul pour la vraie position : le récepteur est sur le cône de lumière de chaque émission.
+
+\begin{proposition}[Bancroft]\label{prop:bancroft}
+Soient quatre satellites, et $A$ la matrice $4\times4$ de lignes $a_i^\top$, supposée inversible. On pose $r_i=\frac12\mink{a_i}{a_i}$, $p=MA^{-1}\un$ et $q=MA^{-1}r$. Les solutions $u$ du système $\mink{u-a_i}{u-a_i}=0$, $i=1,\dots,4$, sont les vecteurs $u=\lambda p+q$ où $\lambda$ est racine de
+\[
+  \mink pp\,\lambda^2+2\big(\mink pq-1\big)\,\lambda+\mink qq=0 .
+\]
+Il y en a donc au plus deux, sauf si ce polynôme est nul.
+\end{proposition}
+
+\begin{proof}
+Par bilinéarité, $\mink{u-a_i}{u-a_i}=\mink uu-2\mink{a_i}u+\mink{a_i}{a_i}$. Posons $\lambda=\frac12\mink uu$. Le système s'écrit $\mink{a_i}u=\lambda+r_i$ pour tout $i$, c'est-à-dire $AMu=\lambda\un+r$, soit $u=MA^{-1}(\lambda\un+r)=\lambda p+q$ puisque $M^{-1}=M$. Il reste la condition $\mink uu=2\lambda$, qui donne le trinôme annoncé. Réciproquement, si $\lambda$ est racine et $u=\lambda p+q$, alors $\mink uu=2\lambda$ et $AMu=\lambda\un+r$, d'où les quatre équations.
+\end{proof}
+
+Aucune itération, aucun point de départ. Des deux solutions, on garde celle pour laquelle $P_i-d=\|X-X_i\|$ est positif (le signal part avant d'arriver) et qui est près de la surface terrestre. Avec plus de quatre satellites, les mesures bruitées n'ont plus de solution exacte, et l'on passe aux moindres carrés.
+
+% ==========================================================
+\section{Moindres carrés et méthode de Gauss-Newton}
+% ==========================================================
+
+\subsection{Le cas linéaire}
+
+\begin{theoreme}\label{thm:mc}
+Soit $H$ une matrice $n\times p$ et $y\in\R^n$. Le vecteur $u$ minimise $\|Hu-y\|^2$ si et seulement s'il vérifie les \emph{équations normales} $H^\top Hu=H^\top y$. Un minimum existe toujours ; il est unique si et seulement si $H$ est de rang $p$, et c'est alors $u=(H^\top H)^{-1}H^\top y$.
+\end{theoreme}
+
+\begin{proof}
+Pour tous $u$ et $w$, $\|H(u+w)-y\|^2=\|Hu-y\|^2+2\,w^\top H^\top(Hu-y)+\|Hw\|^2$. Si $H^\top(Hu-y)=0$, le terme du milieu est nul et $u$ est un minimum ; réciproquement, en un minimum, la dérivée $w\mapsto2w^\top H^\top(Hu-y)$ est nulle. Le minimum existe parce que la projection orthogonale $Hu_0$ de $y$ sur l'image de $H$ vérifie $Hu_0-y\perp\operatorname{Im}H$, c'est-à-dire $H^\top(Hu_0-y)=0$. Deux minimums diffèrent d'un $w$ tel que $Hw=0$, d'où l'unicité quand $H$ est injective, et alors $H^\top H$ est inversible puisque $w^\top H^\top Hw=\|Hw\|^2$.
+\end{proof}
+
+\subsection{Le cas non linéaire}
+
+On cherche à minimiser $\Phi(u)=\|F(u)\|^2$, où $F:\R^4\to\R^n$ a pour composantes les résidus $F_i(u)=\|X_i-X\|+d-P_i$. La différentielle de $F$ en $u$ est la matrice $n\times4$ de lignes $(-e_i^\top,\,1)$, où $e_i=\frac{X_i-X}{\|X_i-X\|}$ est la direction du satellite vu du récepteur ; on la note $H(u)$, la \emph{matrice de géométrie}. La méthode de Gauss-Newton remplace à chaque pas $F$ par son approximation affine et résout le problème linéaire obtenu :
+\[
+  u_{k+1}=u_k-\big(H_k^\top H_k\big)^{-1}H_k^\top F(u_k),\qquad H_k=H(u_k).
+\]
+
+\begin{theoreme}\label{thm:gn}
+Soit $F$ de classe $C^2$ et $u^*$ tel que $F(u^*)=0$ et $H(u^*)$ soit de rang $4$. Il existe un voisinage de $u^*$ sur lequel la suite de Gauss-Newton est définie et converge vers $u^*$, et cette convergence est quadratique : $\|u_{k+1}-u^*\|\leq C\|u_k-u^*\|^2$.
+\end{theoreme}
+
+\begin{proof}
+Sur un voisinage $V$ de $u^*$, $H(u)$ reste de rang $4$ et $H^+(u)=(H^\top H)^{-1}H^\top$ est de classe $C^1$ et bornée par une constante $K$. La formule de Taylor avec reste intégral donne, pour $u\in V$ (quitte à prendre $V$ convexe), $F(u^*)=F(u)+H(u)(u^*-u)+R(u)$ avec $\|R(u)\|\leq L\|u-u^*\|^2$. Comme $F(u^*)=0$ et $H^+(u)H(u)=I$,
+\[
+  u-H^+(u)F(u)-u^*=H^+(u)\big(F(u^*)-F(u)-H(u)(u^*-u)\big)=H^+(u)R(u),
+\]
+d'où $\|u_{k+1}-u^*\|\leq KL\|u_k-u^*\|^2$. Si $\|u_0-u^*\|\leq\frac1{2KL}$ et la boule correspondante est dans $V$, l'erreur est au moins divisée par $2$ à chaque pas, et la suite reste dans la boule.
+\end{proof}
+
+Quand le résidu en $u^*$ n'est pas nul, ce qui est le cas avec des mesures bruitées, la convergence n'est plus que linéaire en général, avec un taux d'autant meilleur que le résidu est petit. Pour le GNSS, il est de quelques mètres pour des distances de $20\,000$ km : en pratique, quatre ou cinq itérations suffisent, même en partant du centre de la Terre (figure \ref{fig:gn}). Le théorème ne garantit qu'une convergence locale, et l'expérience montre ici un bassin bien plus grand.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[xscale=1.3,yscale=0.34]
+  \draw[->,gray] (0,-9.6) -- (6.5,-9.6) node[right,font=\small,black] {itération $k$};
+  \draw[->,gray] (0,-9.6) -- (0,8.2) node[above,font=\small,black] {$\log_{10}$ de l'erreur (m)};
+  \foreach \x in {0,...,6} \node[below,font=\scriptsize] at (\x,-9.6) {$\x$};
+  \foreach \y in {-8,-4,0,4,8} {\draw[gray] (-0.06,\y) -- (0.06,\y); \node[left,font=\scriptsize] at (0,\y) {$\y$};}
+  \draw[gray!50,dashed] (0,-8.3) -- (6.2,-8.3) node[right,font=\scriptsize,black,align=left] {précision\\ machine};
+  \draw[accent,thick] plot coordinates {(0,6.80) (1,6.01) (2,4.26) (3,0.82) (4,-6.04) (5,-8.27) (6,-8.27)};
+  \draw[accent2,thick,dashed] plot coordinates {(0,7.11) (1,6.70) (2,5.45) (3,3.22) (4,-1.24) (5,-8.30) (6,-8.30)};
+  \node[accent,font=\scriptsize,right] at (3.15,1.3) {départ au centre de la Terre};
+  \node[accent2,font=\scriptsize,right] at (4.1,-0.6) {départ aux antipodes};
+\end{tikzpicture}
+\caption{Erreur de position au cours des itérations de Gauss-Newton, pour un récepteur à Paris et huit satellites, avec des mesures exactes. Le nombre de chiffres exacts double à chaque pas une fois l'erreur petite, comme le prévoit le théorème \ref{thm:gn}, jusqu'à la précision des flottants.}\label{fig:gn}
+\end{figure}
+
+% ==========================================================
+\section{Le mode commun}\label{sec:mode}
+% ==========================================================
+
+\subsection{Une erreur commune ne coûte rien}
+
+Supposons que toutes les pseudodistances soient faussées de la même quantité $\delta$ : c'est ce que produit une avance commune des horloges des satellites. Pour des données $P\in\R^n$, notons $\Phi_P(X,d)=\sum_i\big(P_i-\|X_i-X\|-d\big)^2$.
+
+\begin{theoreme}[mode commun]\label{thm:mode}
+Pour tout $\delta\in\R$, $(X,d)$ minimise $\Phi_P$ si et seulement si $(X,d+\delta)$ minimise $\Phi_{P+\delta\un}$. En particulier, la position calculée ne change pas, et toute l'erreur passe dans l'inconnue d'horloge.
+\end{theoreme}
+
+\begin{proof}
+Chaque terme vérifie $(P_i+\delta)-\|X_i-X\|-(d+\delta)=P_i-\|X_i-X\|-d$, donc $\Phi_{P+\delta\un}(X,d+\delta)=\Phi_P(X,d)$ pour tous $X$, $d$. L'application $(X,d)\mapsto(X,d+\delta)$ est une bijection de $\R^4$ qui transporte $\Phi_P$ sur $\Phi_{P+\delta\un}$ ; elle transporte donc les minimums de l'une sur ceux de l'autre.
+\end{proof}
+
+La preuve tient en une ligne, et c'est le cœur du TIPE : les $11{,}6$ km par jour sont une erreur de \emph{datation}, que le récepteur absorbe dans $d$, et non une erreur de \emph{position}. La simulation du TIPE le confirme : une constellation idéale, où tous les satellites ont le même décalage, donne $2{,}3$ cm d'erreur de position après un jour sans correction, au lieu de $11{,}56$ km. Le reliquat vient de ce que les positions des satellites sont elles-mêmes évaluées à des instants un peu faux.
+
+\subsection{Seule la part différentielle se paie}
+
+Pour une petite perturbation $\Delta P$ des mesures, la solution des moindres carrés bouge, au premier ordre, de $\Delta u=H^+\Delta P$ avec $H^+=(H^\top H)^{-1}H^\top$ (théorème \ref{thm:mc}). La dernière colonne de $H$ est $\un$, donc $H^+\un=(0,0,0,1)^\top$.
+
+\begin{corollaire}\label{cor:differentiel}
+L'erreur de position $\Delta X$, formée des trois premières composantes de $H^+\Delta P$, ne dépend de $\Delta P$ qu'à l'addition d'un multiple de $\un$ près. Si $\overline{\Delta P}$ désigne la moyenne des $\Delta P_i$,
+\[
+  \|\Delta X\|\leq\|H^+\|\;\big\|\Delta P-\overline{\Delta P}\,\un\big\| ,
+\]
+où $\|H^+\|$ est la norme d'opérateur, inverse de la plus petite valeur singulière de $H$.
+\end{corollaire}
+
+\begin{proof}
+Pour tout $\delta$, $H^+(\Delta P-\delta\un)=H^+\Delta P-\delta(0,0,0,1)^\top$ a les mêmes trois premières composantes que $H^+\Delta P$. Donc $\|\Delta X\|\leq\|H^+(\Delta P-\delta\un)\|\leq\|H^+\|\|\Delta P-\delta\un\|$, et le minimum de $\|\Delta P-\delta\un\|$ est atteint pour $\delta=\overline{\Delta P}$, projection orthogonale sur la droite $\R\un$.
+\end{proof}
+
+La position n'est donc dégradée que par les écarts \emph{entre} satellites. Le TIPE en mesure trois :
+\begin{itemize}[nosep]
+\item \emph{la dispersion des orbites} : le décalage relativiste dépend du rayon $a$ de l'orbite, et des orbites réelles de rayons un peu différents (de l'ordre de $20$ km) donnent des décalages différents, d'où $8{,}4$ m d'erreur de position par jour ;
+\item \emph{le terme d'excentricité} : sur une orbite d'excentricité $e$, le décalage contient un terme périodique $-2\sqrt{\mu a}\,e\sin E/c^2$, où $E$ est l'anomalie excentrique (exercice \ref{exo:kepler}) ; d'amplitude $23$ ns seulement pour $e=0{,}01$, il dépend de la phase de chaque satellite et coûte $6{,}6$ m tout de suite ;
+\item \emph{la rotation de la Terre} pendant les $70$ ms du trajet (effet Sagnac), qui déplace chaque satellite différemment dans le repère terrestre et coûte $23$ m si on l'oublie, plus que tous les termes relativistes réunis.
+\end{itemize}
+La correction relativiste reste indispensable : la part différentielle s'accumule et dépasse en moins d'un jour la précision du système, et le GPS sert aussi à diffuser l'heure, pour laquelle une dérive de $38{,}6$ µs par jour serait inacceptable.
+
+\subsection{Géométrie et redondance}
+
+Si les erreurs de mesure sont indépendantes, centrées et de variance $\sigma^2$, la matrice de covariance de $\Delta u=H^+\Delta P$ est $\sigma^2H^+(H^+)^\top=\sigma^2Q$, avec $Q=(H^\top H)^{-1}$. Les \emph{facteurs d'affaiblissement de la précision} sont $\mathrm{GDOP}=\sqrt{\tr Q}$ et $\mathrm{PDOP}=\sqrt{Q_{11}+Q_{22}+Q_{33}}$ : l'erreur de position typique vaut $\sigma\cdot\mathrm{PDOP}$. Ils ne dépendent que de la répartition des satellites dans le ciel. Pour la configuration de la figure \ref{fig:gn}, $\mathrm{PDOP}\approx2{,}5$ ; au cours d'une journée à Paris, le TIPE le voit osciller entre $1{,}4$ et $2{,}5$, avec la période de la constellation, $11$ h $58$ min.
+
+\begin{proposition}[redondance]\label{prop:redondance}
+Ajouter un satellite ne dégrade jamais la précision : si $H'$ est obtenue en ajoutant une ligne $h^\top$ à $H$, de rang $4$, alors $Q'\preceq Q$, donc $\mathrm{GDOP}'\leq\mathrm{GDOP}$ et $\mathrm{PDOP}'\leq\mathrm{PDOP}$.
+\end{proposition}
+
+\begin{proof}
+On a $H'^\top H'=H^\top H+hh^\top\succeq H^\top H$. Il suffit de voir que si $0\prec A\preceq B$, alors $B^{-1}\preceq A^{-1}$. Posons $C=A^{-1/2}BA^{-1/2}$, symétrique, qui vérifie $C\succeq I$ ; ses valeurs propres sont $\geq1$, celles de $C^{-1}=A^{1/2}B^{-1}A^{1/2}$ sont $\leq1$, donc $A^{1/2}B^{-1}A^{1/2}\preceq I$, et en conjuguant par $A^{-1/2}$, $B^{-1}\preceq A^{-1}$. Les éléments diagonaux d'une matrice positive sont positifs, d'où les inégalités sur les traces partielles.
+\end{proof}
+
+Avec exactement quatre satellites, $H$ est carrée et $\Delta u=H^{-1}\Delta P$ : un biais sur un seul satellite passe tout entier dans la solution. Avec huit, les moindres carrés le répartissent ; le TIPE mesure une erreur divisée par neuf.
+
+% ==========================================================
+\section{Exercices}
+% ==========================================================
+
+\begin{exercice}\label{exo:taux}
+Vérifier numériquement que $-\frac{3\mu}{2ac^2}-\frac{W_0}{c^2}\approx4{,}46\cdot10^{-10}$, que la part gravitationnelle $\frac{\mu}{c^2}\big(\frac1{R}-\frac1a\big)$, avec $R=6\,371$ km, vaut environ $45{,}7$ µs par jour, et la part cinématique $-\frac{\mu}{2ac^2}$ environ $-7{,}2$ µs par jour. L'horloge en altitude avance, l'horloge en mouvement retarde ; laquelle l'emporte ?
+\end{exercice}
+
+\begin{exercice}\label{exo:kepler}
+\emph{L'équation de Kepler.} La position d'un satellite sur son orbite d'excentricité $e\in[0,1[$ s'obtient en résolvant $E-e\sin E=M$, d'inconnue $E$, où $M$ est connu.
+\begin{enumerate}[nosep]
+\item Montrer que $g(E)=M+e\sin E$ est $e$-lipschitzienne sur $\R$, et en déduire que l'équation a une unique solution, limite de la suite $E_{k+1}=M+e\sin E_k$.
+\item Écrire la méthode de Newton pour $E\mapsto E-e\sin E-M$ et expliquer pourquoi elle converge plus vite.
+\end{enumerate}
+\end{exercice}
+
+\begin{exercice}\label{exo:gdop}
+\begin{enumerate}[nosep]
+\item Montrer que pour une matrice symétrique définie positive $S$ de taille $p$, $\tr(S)\,\tr(S^{-1})\geq p^2$, avec égalité si et seulement si $S$ est scalaire.
+\item En déduire, pour $n$ satellites, $\mathrm{GDOP}\geq\sqrt{8/n}$. \emph{Indication :} chaque ligne de $H$ est de norme $\sqrt2$.
+\end{enumerate}
+\end{exercice}
+
+\begin{exercice}\label{exo:plan}
+Dans le plan, avec trois émetteurs et une inconnue d'horloge, écrire le problème analogue à celui de la figure \ref{fig:pseudo} et la forme de Minkowski correspondante sur $\R^3$. Combien d'émetteurs faut-il ?
+\end{exercice}
+
+% ==========================================================
+\section{Corrigés}
+% ==========================================================
+
+\paragraph{Exercice 1.} On trouve $\frac{\mu}{ac^2}\approx1{,}670\cdot10^{-10}$, donc $-\frac{3\mu}{2ac^2}\approx-2{,}505\cdot10^{-10}$ et le total vaut $4{,}465\cdot10^{-10}$, soit $3{,}857\cdot10^{-5}$ s par jour de $86\,400$ s. Pour la part gravitationnelle, $\frac\mu{c^2}\big(\frac1R-\frac1a\big)\approx6{,}96\cdot10^{-10}-1{,}67\cdot10^{-10}=5{,}29\cdot10^{-10}$, soit $45{,}7$ µs par jour ; la part cinématique vaut $-0{,}835\cdot10^{-10}$, soit $-7{,}2$ µs. La gravitation l'emporte : l'horloge du satellite avance. L'écart entre $45{,}7-7{,}2=38{,}5$ et le total $38{,}57$ vient de ce que le géoïde n'est pas une sphère de rayon $R$. Les constructeurs règlent l'oscillateur des satellites à $10{,}229\,999\,995\,43$ MHz au lieu de $10{,}23$ MHz pour compenser.
+
+\paragraph{Exercice 2.} 1. Par l'inégalité des accroissements finis, $|\sin x-\sin y|\leq|x-y|$, donc $|g(x)-g(y)|\leq e|x-y|$. Comme $e<1$, $g$ est contractante sur $\R$ complet, et le théorème du point fixe donne l'existence, l'unicité et la convergence de la suite, avec $|E_k-E|\leq e^k|E_0-E|$. 2. Newton s'écrit $E_{k+1}=E_k-\frac{E_k-e\sin E_k-M}{1-e\cos E_k}$ ; la dérivée $1-e\cos E$ ne s'annule pas, et la convergence est quadratique au voisinage de la solution, au lieu du taux $e$ du point fixe. Pour $e=0{,}01$, les deux vont vite ; pour une comète, $e$ proche de $1$, seul Newton est utilisable.
+
+\paragraph{Exercice 3.} 1. Avec $\lambda_1,\dots,\lambda_p>0$ les valeurs propres de $S$, l'inégalité de Cauchy-Schwarz donne $p^2=\big(\sum\sqrt{\lambda_j}\cdot\frac1{\sqrt{\lambda_j}}\big)^2\leq\sum\lambda_j\sum\frac1{\lambda_j}$, avec égalité si et seulement si les $\lambda_j$ sont égaux. 2. Avec $S=H^\top H$ et $p=4$, $\tr S=\sum_i\|h_i\|^2=\sum_i(\|e_i\|^2+1)=2n$, donc $\mathrm{GDOP}^2=\tr S^{-1}\geq16/(2n)=8/n$.
+
+\paragraph{Exercice 4.} Les inconnues sont $(x,y,d)$, et $P_i=\|X_i-X\|+d$ s'écrit $\mink{u-a_i}{u-a_i}=0$ pour la forme $a_1b_1+a_2b_2-a_3b_3$ sur $\R^3$. Il faut trois émetteurs pour un système carré ; la proposition \ref{prop:bancroft} s'adapte mot pour mot avec des matrices $3\times3$.
+
+\begin{thebibliography}{9}
+\bibitem{tipe} \emph{Cycles et boucles au cœur du GNSS : quelle part de la relativité générale dans la précision d'un positionnement par satellite ?}, TIPE, session 2026, \url{https://tipe.commutator.io}.
+\bibitem{bancroft} S. Bancroft, \emph{An algebraic solution of the GPS equations}, IEEE Transactions on Aerospace and Electronic Systems 21 (1985), pp. 56-59.
+\bibitem{ashby} N. Ashby, \emph{Relativity in the Global Positioning System}, Living Reviews in Relativity 6 (2003).
+\bibitem{fliegel} H. Fliegel, R. DiEsposti, \emph{GPS and relativity: an engineering overview}, Precise Time and Time Interval Meeting, 1996.
+\bibitem{hofmann} B. Hofmann-Wellenhof, H. Lichtenegger, E. Wasle, \emph{GNSS -- Global Navigation Satellite Systems}, Springer, 2008.
+\bibitem{nocedal} J. Nocedal, S. Wright, \emph{Numerical Optimization}, 2\textsuperscript{e} éd., Springer, 2006, chapitre 10.
+\end{thebibliography}
+
+\paragraph{Source.} Le TIPE 2026 « Cycles et boucles au cœur du GNSS » et sa chaîne de simulation, publiés sur \url{https://tipe.commutator.io}. La fiche en garde les mathématiques (Bancroft, moindres carrés, Gauss-Newton, facteurs DOP) et en tire des énoncés démontrés : le théorème du mode commun, la majoration de l'erreur par la part différentielle et l'effet de la redondance. Les chiffres de simulation cités sont ceux du TIPE, sauf la figure \ref{fig:gn}, recalculée sur une configuration de huit satellites.
+\end{document}
