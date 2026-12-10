@@ -54,7 +54,7 @@
 On observe $n$ valeurs bruitées $y_i=f(t_i)+\varepsilon_i$ d'une fonction inconnue $f$, et l'on veut retrouver $f$. Passer exactement par les points reproduit le bruit ; une droite de régression ignore la forme de $f$. La spline de lissage choisit entre les deux : elle minimise l'écart quadratique aux données plus $\lambda$ fois l'énergie de flexion $\int(f'')^2$. Grace Wahba et George Kimeldorf ont montré en 1971 que ce problème, posé dans un espace de fonctions de dimension infinie, a une solution unique, combinaison finie de fonctions explicites, parce que l'espace en jeu est un espace de Hilbert à noyau reproduisant. Avec Peter Craven, Wahba a ensuite donné en 1979 une règle pour choisir $\lambda$ à partir des données seules, la validation croisée généralisée. Cette fiche démontre ces deux résultats avec les outils de la leçon sur les espaces de Hilbert : le théorème de Riesz et la projection orthogonale.
 \end{abstract}
 
-\paragraph{Leçons concernées.} 213 (Espaces de Hilbert. Bases hilbertiennes. Exemples et applications), et en partie 219 (Extremums : existence, caractérisation, recherche. Exemples et applications) et 209 (Approximation d'une fonction par des fonctions régulières. Exemples d'application).
+\paragraph{Leçons concernées.} 213 (Espaces de Hilbert. Bases hilbertiennes. Exemples et applications), et en partie 219 (Extremums : existence, caractérisation, recherche. Exemples et applications) et 209 (Approximation d'une fonction par des fonctions régulières. Exemples d'application). L'exercice \ref{exo:wahba} est une application de la décomposition polaire.
 
 \paragraph{Développements possibles.} Le théorème de représentation de Kimeldorf et Wahba et la forme de la spline de lissage cubique (théorème \ref{thm:representant} et corollaire \ref{cor:spline}) ; l'identité de la validation croisée par le lemme « leave-one-out » (lemme \ref{lem:loo} et théorème \ref{thm:ocv}). Le fichier \texttt{SplinesLissage.lean} vérifie avec Mathlib la positivité du noyau (proposition \ref{prop:noyau}) et le cœur du théorème \ref{thm:representant} : projeter sur le sous-espace engendré par les représentants ne fait pas croître la fonctionnelle.
 
@@ -68,17 +68,49 @@ On observe $n$ valeurs bruitées $y_i=f(t_i)+\varepsilon_i$ d'une fonction incon
 \section{Interpoler ou lisser}
 % ==========================================================
 
-Les dessinateurs de coques de navires traçaient leurs courbes avec une latte de bois souple, la \emph{spline}, maintenue par des poids aux points voulus. La latte prend la forme qui minimise son énergie de flexion, à peu près $\int(f'')^2$. Schoenberg a donné en 1964 la version mathématique de cette observation : parmi les fonctions de carré de dérivée seconde intégrable qui passent par $n\geq2$ points donnés, celle qui minimise $\int(f'')^2$ est une \emph{spline cubique naturelle}, c'est-à-dire un polynôme de degré $3$ par morceaux, de classe $C^2$, affine en dehors des points (exercice \ref{exo:schoenberg}).
+Grace Wahba, née en 1934, a fait ses études à Cornell, puis a travaillé plusieurs années comme calculatrice dans une société de recherche opérationnelle tout en préparant un master. Elle a soutenu sa thèse à Stanford en 1966 et a fait toute sa carrière à l'université du Wisconsin à Madison. Son premier résultat connu est un problème posé en 1965 dans la \emph{SIAM Review} : orienter au mieux un satellite à partir de directions observées (exercice \ref{exo:wahba}). Cette section suit le plan de la séance que lui a consacrée la BnF : deux exemples de données réelles, puis la question de relier des points, puis celle de tenir compte des erreurs de mesure.
+
+\subsection{Deux exemples}
+
+\emph{La météo.} Une centaine de stations mesurent la température ou la pression, et le prévisionniste veut une carte : une fonction de la latitude, de la longitude et de l'altitude qui passe près des mesures. Wahba et Wendelberger ont traité ainsi en 1980 les données de 114 stations.
+
+\emph{La médecine.} Chez quelques centaines de patients diabétiques, on note si une rétinopathie a progressé en quatre ans, en fonction de l'indice de masse corporelle, de l'âge et de la glycémie. On cherche la probabilité de progression comme fonction régulière de ces trois variables. L'étude de Wahba, Wang, Gu, Klein et Klein (1994) conclut à un risque plus fort entre 25 et 30 ans, quand la glycémie et l'indice de masse corporelle sont élevés.
+
+Dans les deux cas, on dispose de valeurs en un nombre fini de points et l'on veut une fonction. On se limite dans la suite à une variable, sur $[0,1]$ ; les « splines de plaque mince » font la même chose en dimension $2$ ou $3$.
+
+\subsection{Relier des points}
+
+Soient $0<t_1<\dots<t_n<1$, avec $n\geq2$, et des valeurs $z_1,\dots,z_n$. La façon la plus simple de les relier est une fonction constante par morceaux, qui saute à chaque point. On fait mieux avec une fonction affine sur chaque $[t_i,t_{i+1}]$ : il y a $2(n-1)$ coefficients, et passer par $(t_i,z_i)$ et $(t_{i+1},z_{i+1})$ donne $2(n-1)$ équations, qui déterminent la ligne brisée. Elle est continue mais a des angles. Pour l'arrondir, on monte en degré et on impose des raccords plus lisses aux points intérieurs $t_2,\dots,t_{n-1}$.
+
+\begin{proposition}\label{prop:decompte}
+On cherche $f$ polynomiale de degré au plus $3$ sur chaque $[t_i,t_{i+1}]$, de classe $C^2$ sur $[t_1,t_n]$, telle que $f(t_i)=z_i$ pour tout $i$. Il y a $4(n-1)$ coefficients et $2(n-1)+2(n-2)=4n-6$ équations. Si l'on ajoute les deux conditions « naturelles » $f''(t_1)=f''(t_n)=0$, le système est carré, et il a une solution unique.
+\end{proposition}
+
+\begin{proof}
+Sur $[t_i,t_{i+1}]$, $f$ a quatre coefficients. Passer par les deux extrémités donne $2(n-1)$ équations, et raccorder $f'$ et $f''$ en chacun des $n-2$ points intérieurs en donne $2(n-2)$ ; avec les deux conditions naturelles, on a $4n-4=4(n-1)$ équations. Le système linéaire est carré ; il suffit de montrer que pour $z=0$ la seule solution est $f=0$. On prolonge $f$ par des fonctions affines sur $[0,t_1]$ et $[t_n,1]$ (en raccordant valeur et dérivée), ce qui garde $f$ de classe $C^2$ grâce aux conditions naturelles. L'exercice \ref{exo:schoenberg}, appliqué à $s=f$ et $g=0$, qui interpolent tous deux les valeurs nulles, donne $\int_0^1(f'')^2\leq0$. Donc $f$ est affine et s'annule en $t_1$ et $t_2$ : $f=0$.
+\end{proof}
+
+Le même décompte en degré $2$ donne $3(n-1)$ coefficients pour $2(n-1)+(n-2)$ équations : il reste un degré de liberté, et aucun choix n'est symétrique. Le degré $3$ avec les conditions naturelles est le premier cas où tout tombe juste. La fonction obtenue s'appelle la \emph{spline cubique naturelle} interpolant les $z_i$.
+
+\subsection{La latte souple}
+
+Pourquoi ce nom ? Les dessinateurs de coques de navires traçaient leurs courbes avec une latte de bois souple, la \emph{spline}, maintenue par des poids aux points voulus. La latte prend la forme qui minimise son énergie de flexion, proportionnelle à l'intégrale du carré de la courbure $f''/(1+f'^2)^{3/2}$, donc à peu près à $\int(f'')^2$ pour de petites déformations. La latte résout ainsi le problème
+\[
+  \min\Big\{\int_0^1f''(u)^2\,du\;:\;f\in W_2,\ f(t_i)=z_i\text{ pour }i=1,\dots,n\Big\},
+\]
+où $W_2$ est l'espace des fonctions de carré de dérivée seconde intégrable (proposition \ref{prop:w2}). Ce problème porte sur une infinité de fonctions candidates. Schoenberg a montré en 1964 que son minimum existe, qu'il est unique et que c'est la spline cubique naturelle de la proposition \ref{prop:decompte} (exercice \ref{exo:schoenberg}). La latte retrouve d'elle-même les polynômes de degré $3$ par morceaux.
+
+\subsection{Tenir compte des erreurs de mesure}
 
 Le statisticien, lui, ne croit pas ses points. Il observe
 \[
   y_i=f(t_i)+\varepsilon_i,\qquad i=1,\dots,n,
 \]
-avec des erreurs $\varepsilon_i$ indépendantes, centrées, de variance $\sigma^2$. Interpoler les $y_i$ reproduit le bruit. Il préfère chercher $f$ qui minimise
+avec des erreurs $\varepsilon_i$ indépendantes, centrées, de variance $\sigma^2$. Interpoler les $y_i$ reproduit le bruit. L'idée de Wahba est de ne plus passer exactement par les points, mais près d'eux, en refusant une courbure trop grande. On cherche $f$ qui minimise
 \[
   J_\lambda(f)=\frac1n\sum_{i=1}^n\big(y_i-f(t_i)\big)^2+\lambda\int_0^1f''(u)^2\,du ,
 \]
-où $\lambda>0$ règle le compromis entre fidélité aux données et régularité. C'est le problème que Wahba étudie dans son livre de 1990. Encore faut-il savoir dans quel espace le poser pour qu'il ait un sens (section 2) ; on verra ensuite à quoi ressemble sa solution (section 3), puis comment choisir $\lambda$ (section 4).
+où $\lambda>0$ règle le compromis entre fidélité aux données et régularité. Quand $\lambda\to0$, on retrouve la spline d'interpolation ; quand $\lambda\to\infty$, la pénalité impose $f''=0$ et l'on obtient une droite (remarque \ref{rem:limites}). C'est le problème que Wahba étudie dans son livre de 1990. Encore faut-il savoir dans quel espace le poser pour qu'il ait un sens (section 2) ; on verra ensuite à quoi ressemble sa solution (section 3), puis comment choisir $\lambda$ (section 4).
 
 % ==========================================================
 \section{Espaces de Hilbert à noyau reproduisant}
@@ -213,11 +245,11 @@ Quand $\lambda\to+\infty$, la pénalité force $\int(f'')^2\to0$ : puisque $J_\l
 \section{Choisir \texorpdfstring{$\lambda$}{lambda} : la validation croisée}
 % ==========================================================
 
-La figure \ref{fig:lissage} montre qu'un mauvais choix de $\lambda$ se voit tout de suite. Comme on ne connaît pas $f$, on ne peut pas mesurer l'erreur ; l'idée de la validation croisée est de la simuler, en cachant chaque donnée à son tour et en regardant si l'on sait la prédire.
+La figure \ref{fig:lissage} montre qu'un mauvais choix de $\lambda$ se voit tout de suite. Comme on ne connaît pas $f$, on ne peut pas mesurer l'erreur. Wahba et Wold ont proposé en 1975 de la simuler : on retire le point $k$, on calcule la spline de lissage des $n-1$ points restants, on mesure l'écart entre sa valeur en $t_k$ et $y_k$, et l'on fait la moyenne des carrés de ces écarts sur $k$. On retient le $\lambda$ qui rend cette moyenne minimale. C'est la \emph{validation croisée ordinaire}, ou « leave-one-out ».
 
 D'après le théorème \ref{thm:representant}, les valeurs ajustées dépendent linéairement des données : il existe une matrice $A(\lambda)$, la \emph{matrice d'influence}, telle que $\big(f_\lambda(t_1),\dots,f_\lambda(t_n)\big)^\top=A(\lambda)\,y$. On note $a_{kk}(\lambda)$ ses coefficients diagonaux, et $f_\lambda^{[k]}$ le minimum de la fonctionnelle où l'on a retiré le terme $k$ de la somme.
 
-\begin{lemme}[« leave-one-out », Craven et Wahba]\label{lem:loo}
+\begin{lemme}[« leave-one-out »]\label{lem:loo}
 Remplaçons la donnée $y_k$ par la valeur prédite $\tilde y_k=f_\lambda^{[k]}(t_k)$, sans toucher aux autres. Le minimum de la fonctionnelle complète pour ces nouvelles données est encore $f_\lambda^{[k]}$.
 \end{lemme}
 
@@ -275,6 +307,10 @@ Pour les données de la figure \ref{fig:lissage}, l'abscisse étant ramenée à 
 Kimeldorf et Wahba ont aussi montré que la spline de lissage est une estimation bayésienne. Supposons $f(t)=\theta_0+\theta_1t+\sqrt b\,X(t)$, où $X$ est le mouvement brownien intégré une fois, processus gaussien centré de covariance $R^1(s,t)$, indépendant du bruit, et $(\theta_0,\theta_1)$ inconnu sans information a priori. L'espérance conditionnelle de $f(t)$ sachant les données est alors $f_\lambda(t)$, pour $\lambda=\frac{\sigma^2}{nb}$. Le noyau reproduisant de l'espace est la covariance du processus, comme $\min(s,t)$ est celle du mouvement brownien dans l'exemple \ref{ex:brownien}. Choisir $\lambda$, c'est estimer le rapport du bruit au signal.
 \end{remarque}
 
+\begin{remarque}[et aujourd'hui]\label{rem:noyaux}
+Le théorème \ref{thm:representant} ne dépend que du noyau $R$ : il suffit de connaître les produits scalaires $R(t_i,t_j)$ pour calculer la solution. C'est l'« astuce du noyau » des méthodes d'apprentissage. Les machines à vecteurs de support (SVM), qui classent des données en minimisant une perte plus $\lambda$ fois une norme dans un espace à noyau reproduisant, relèvent du même théorème : leur solution est une combinaison des $R_{t_i}$. Les splines de plaque mince, qui pénalisent $\iint\big(f_{xx}^2+2f_{xy}^2+f_{yy}^2\big)$ en dimension $2$, servent à déformer des images et à interpoler des cartes.
+\end{remarque}
+
 % ==========================================================
 \section{Exercices}
 % ==========================================================
@@ -295,6 +331,10 @@ Montrer que la matrice d'influence s'écrit $A(\lambda)=I-n\lambda\,Q_2\big(Q_2^
 Vérifier que $\min(s,t)$ est un noyau positif en écrivant $\sum_{i,j}a_ia_j\min(t_i,t_j)=\int_0^1\big(\sum_ia_i\mathbf 1_{[0,t_i]}\big)^2$.
 \end{exercice}
 
+\begin{exercice}\label{exo:wahba}
+\emph{Le problème de Wahba (1965).} Un satellite observe $m$ étoiles dans des directions unitaires $v_1,\dots,v_m\in\R^3$ (dans son repère), alors que leurs directions dans un repère fixe sont $w_1,\dots,w_m$. On cherche la matrice orthogonale $Q$ qui minimise $\sum_ka_k\|w_k-Qv_k\|^2$, avec des poids $a_k>0$. On pose $B=\sum_ka_kw_kv_k^\top$ et l'on écrit sa décomposition polaire $B=OS$, avec $O$ orthogonale et $S$ symétrique positive. Montrer que $Q=O$ convient, et que c'est l'unique solution quand $B$ est inversible.
+\end{exercice}
+
 % ==========================================================
 \section{Corrigés}
 % ==========================================================
@@ -307,15 +347,21 @@ Vérifier que $\min(s,t)$ est un noyau positif en écrivant $\sum_{i,j}a_ia_j\mi
 
 \paragraph{Exercice 4.} Comme $\min(t_i,t_j)=\int_0^1\mathbf 1_{[0,t_i]}\mathbf 1_{[0,t_j]}$, la somme vaut $\int_0^1\big(\sum_ia_i\mathbf 1_{[0,t_i]}\big)^2\geq0$. C'est la proposition \ref{prop:noyau} pour l'espace $\Hc_1$ de l'exemple \ref{ex:brownien}, où $R_{t_i}'=\mathbf 1_{[0,t_i]}$.
 
+\paragraph{Exercice 5.} Comme les vecteurs sont unitaires, $\|w_k-Qv_k\|^2=2-2\,w_k^\top Qv_k$, et il s'agit de maximiser $\sum_ka_kw_k^\top Qv_k=\tr(B^\top Q)=\tr(SO^\top Q)$. La matrice $P=O^\top Q$ parcourt le groupe orthogonal quand $Q$ le parcourt. Dans une base orthonormée $(e_j)$ où $S$ est diagonale, de valeurs propres $s_j\geq0$, on a $\tr(SP)=\sum_js_j\,e_j^\top Pe_j\leq\sum_js_j$, puisque $|e_j^\top Pe_j|\leq\|Pe_j\|=1$. L'égalité a lieu pour $P=I$, c'est-à-dire $Q=O$. Si $B$ est inversible, les $s_j$ sont strictement positifs, et l'égalité impose $Pe_j=e_j$ pour tout $j$, donc $P=I$. Si l'on veut une rotation ($\det Q=1$) et que $\det O=-1$, il faut corriger le signe d'une colonne, celle de la plus petite valeur singulière : c'est la variante que résolvent les logiciels d'attitude de satellite.
+
 \begin{thebibliography}{9}
 \bibitem{wahba} G. Wahba, \emph{Spline Models for Observational Data}, CBMS-NSF Regional Conference Series in Applied Mathematics 59, SIAM, 1990, chapitres 1 et 4.
 \bibitem{kw} G. Kimeldorf, G. Wahba, \emph{Some results on Tchebycheffian spline functions}, Journal of Mathematical Analysis and Applications 33 (1971), pp. 82-95.
 \bibitem{cw} P. Craven, G. Wahba, \emph{Smoothing noisy data with spline functions}, Numerische Mathematik 31 (1979), pp. 377-403.
 \bibitem{schoenberg} I. J. Schoenberg, \emph{Spline functions and the problem of graduation}, Proceedings of the National Academy of Sciences 52 (1964), pp. 947-950.
 \bibitem{aronszajn} N. Aronszajn, \emph{Theory of reproducing kernels}, Transactions of the American Mathematical Society 68 (1950), pp. 337-404.
+\bibitem{wahba65} G. Wahba, \emph{A least squares estimate of satellite attitude}, problème 65-1, SIAM Review 7 (1965), p. 409.
+\bibitem{ww} G. Wahba, S. Wold, \emph{A completely automatic French curve: fitting spline functions by cross-validation}, Communications in Statistics 4 (1975), pp. 1-17.
+\bibitem{wwe} G. Wahba, J. Wendelberger, \emph{Some new mathematical methods for variational objective analysis using splines and cross validation}, Monthly Weather Review 108 (1980), pp. 1122-1143.
+\bibitem{wgk} G. Wahba, Y. Wang, C. Gu, R. Klein, B. Klein, \emph{Structured machine learning for « soft » classification with smoothing spline ANOVA and stacked tuning, testing and evaluation}, Advances in Neural Information Processing Systems 6 (1994), pp. 415-422.
 \bibitem{bnf} M. Doumic, \emph{Les travaux de Grace Wahba}, séance du cycle « Un texte, une aventure mathématique », Bibliothèque nationale de France, décembre 2026 (vidéo sur la chaîne YouTube de la BnF).
 \end{thebibliography}
 
-\paragraph{Source.} Le livre de Grace Wahba, chapitres 1 (noyaux reproduisants, problème du lissage, théorème de représentation) et 4 (validation croisée), et la séance de la BnF qui lui était consacrée. La fiche réorganise la matière autour de la leçon sur les espaces de Hilbert, démontre l'existence et l'unicité du minimum (le livre les suppose), et recalcule un exemple numérique dans l'esprit de celui du livre.
+\paragraph{Source.} Le livre de Grace Wahba, chapitres 1 (noyaux reproduisants, problème du lissage, théorème de représentation) et 4 (validation croisée), et la séance de la BnF qui lui était consacrée, dont la section 1 reprend le plan : les deux exemples, le décompte des coefficients des splines par morceaux, la latte souple, le lissage, la validation croisée, et le problème de 1965. La fiche réorganise la matière autour de la leçon sur les espaces de Hilbert, démontre l'existence et l'unicité du minimum (le livre les suppose), et recalcule un exemple numérique dans l'esprit de celui du livre.
 
 \end{document}
