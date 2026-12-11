@@ -1,0 +1,294 @@
+% Le problème de Napoléon, l'inversion et les changements de carte
+% Compile avec pdflatex, xelatex ou lualatex.
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[utf8]{inputenc}
+  \usepackage[T1]{fontenc}
+  \IfFileExists{lmodern.sty}{\usepackage{lmodern}}{}
+  \usepackage[french]{babel}
+\else
+  \usepackage{fontspec}
+  \usepackage{polyglossia}
+  \setdefaultlanguage{french}
+\fi
+\usepackage[margin=2.6cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage{tikz}
+\input{../figures/tikz-setup.tex}
+\usepackage[hidelinks]{hyperref}
+\emergencystretch=1.5em
+
+% ---------- Environnements ----------
+\theoremstyle{plain}
+\newtheorem{theoreme}{Théorème}[section]
+\newtheorem{proposition}[theoreme]{Proposition}
+\newtheorem{lemme}[theoreme]{Lemme}
+\newtheorem{corollaire}[theoreme]{Corollaire}
+\theoremstyle{definition}
+\newtheorem{definition}[theoreme]{Définition}
+\newtheorem{exemple}[theoreme]{Exemple}
+\newtheorem{exercice}{Exercice}
+\theoremstyle{remark}
+\newtheorem{remarque}[theoreme]{Remarque}
+
+% ---------- Notations ----------
+\newcommand{\C}{\mathbb{C}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Ch}{\widehat{\mathbb{C}}}
+\newcommand{\PGL}{\mathrm{PGL}_2(\mathbb{C})}
+
+\title{Le problème de Napoléon\\[2pt]
+\large Trouver le centre d'un cercle au compas seul, l'inversion et les changements de carte}
+\author{Michel Hua}
+\date{Décembre 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+On donne un cercle tracé sur une feuille, sans son centre, et un compas, sans règle. Peut-on retrouver le centre ? La construction classique tient en quatre cercles. Elle s'explique par l'inversion : on construit un point auxiliaire, puis on obtient le centre comme l'inverse de ce point par rapport à un cercle auxiliaire centré sur le cercle donné. On étudie ensuite ce que produit la composition de plusieurs inversions. Un nombre pair d'inversions donne une homographie $z\mapsto\frac{az+b}{cz+d}$, et les homographies sont les changements de carte permis par une structure projective. C'est le point de départ d'un dossier de Grothendieck conservé à Montpellier, sur les connexions projectives et l'uniformisation.
+\end{abstract}
+
+\paragraph{Leçons concernées.} 182 (Applications des nombres complexes à la géométrie), 191 (Exemples d'utilisation de techniques d'algèbre en géométrie) et 101 (Groupe opérant sur un ensemble. Exemples et applications).
+
+\paragraph{Développements possibles.} La construction du centre au compas seul et sa preuve par l'inversion (lemme \ref{lem:inverse}, lemme \ref{lem:centre} et théorème \ref{thm:napoleon}) ; les inversions engendrent le groupe circulaire, dont la moitié paire est le groupe des homographies (théorème \ref{thm:engendre}). Le fichier \texttt{ProblemeNapoleon.lean} vérifie avec Mathlib que l'inversion est involutive et multiplie les distances au centre comme annoncé, le calcul qui fonde la construction de Napoléon, la formule qui exprime la composée de deux inversions comme une homographie de déterminant non nul, et la rigidité des homographies (proposition \ref{prop:rigide}).
+
+\paragraph{Prérequis.} Nombres complexes et géométrie du plan, équation complexe d'un cercle, groupe $\PGL$ et son action sur la sphère de Riemann.
+
+\paragraph{Notations.} On identifie le plan euclidien à $\C$. On note $\Ch=\C\cup\{\infty\}$ la sphère de Riemann, et l'on appelle \emph{cercle généralisé} un cercle ou une droite de $\C$, auquel on ajoute $\infty$ dans le cas d'une droite. Pour un cercle $\Gamma$ de centre $a$ et de rayon $r$, on écrit $\Gamma=\mathcal C(a,r)$.
+
+\tableofcontents
+
+% ==========================================================
+\section{Le problème}
+% ==========================================================
+
+Lorenzo Mascheroni publie en 1797 sa \emph{Géométrie du compas}, où il montre que toutes les constructions à la règle et au compas peuvent se faire au compas seul : un point est construit quand il est l'intersection de deux cercles déjà tracés, un cercle quand son centre et un de ses points sont construits. On découvrira en 1928 que le Danois Georg Mohr l'avait fait dès 1672. Mascheroni dédie son livre à Bonaparte, qui s'intéressait aux mathématiques, et la tradition attribue à Napoléon le défi de trouver le centre d'un cercle donné avec le seul compas. On ignore s'il l'a posé ou résolu ; le nom est resté.
+
+\begin{theoreme}[construction du centre]\label{thm:napoleon}
+Soit $\Gamma=\mathcal C(o,r)$ un cercle dont le centre $o$ n'est pas connu, et $a$ un point de $\Gamma$. On choisit un rayon $R$ avec $\frac r2<R<2r$, et l'on trace :
+\begin{enumerate}[nosep]
+\item le cercle $\Gamma_1=\mathcal C(a,R)$, qui coupe $\Gamma$ en deux points $b$ et $b'$ ;
+\item les cercles $\mathcal C(b,R)$ et $\mathcal C(b',R)$, qui se coupent en $a$ et en un second point $c$ ;
+\item le cercle $\mathcal C(c,|c-a|)$, qui coupe $\Gamma_1$ en deux points $d$ et $d'$ ;
+\item les cercles $\mathcal C(d,R)$ et $\mathcal C(d',R)$, qui se coupent en $a$ et en un second point.
+\end{enumerate}
+Ce second point est le centre $o$.
+\end{theoreme}
+
+On vérifie la construction sur une figure (figure \ref{fig:napoleon}) ; comprendre pourquoi elle marche demande plus. Le point $c$ est l'image de $o$ par une transformation du plan, l'inversion de cercle $\Gamma_1$, et que la dernière étape applique une seconde fois cette même transformation à $c$.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[scale=0.82]
+  \begin{scope}
+  \clip (-4.9,-3.3) rectangle (4.9,3.3);
+  \draw[accent2!60,thin] (1.38,0) circle (3.38);
+  \draw[gray!60,thin] (-0.31,1.9759) circle (2.6);
+  \draw[gray!60,thin] (-0.31,-1.9759) circle (2.6);
+  \draw[gray!60,thin,dashed] (-1,2.4) circle (2.6);
+  \draw[gray!60,thin,dashed] (-1,-2.4) circle (2.6);
+  \end{scope}
+  \draw[accent,very thick] (0,0) circle (2);
+  \draw[accent2,thick] (-2,0) circle (2.6);
+  \foreach \p/\n/\pos in {(-2,0)/a/left, (-0.31,1.9759)/b/above right, (-0.31,-1.9759)/{b'}/below right, (1.38,0)/c/right, (-1,2.4)/d/above, (-1,-2.4)/{d'}/below}
+    {\fill \p circle (1.8pt) node[\pos,font=\small] {$\n$};}
+  \fill[accent] (0,0) circle (2.2pt) node[below right,font=\small] {$o$};
+  \node[accent,font=\small] at (1.55,1.65) {$\Gamma$};
+  \node[accent2,font=\small] at (-4.15,1.55) {$\Gamma_1$};
+\end{tikzpicture}
+\caption{La construction du centre pour $r=2$ et $R=2{,}6$. Le cercle $\Gamma$ (trait épais) et le cercle auxiliaire $\Gamma_1$ de centre $a$ ; les cercles de centres $b$ et $b'$ se recoupent en $c$, le cercle de centre $c$ passant par $a$ coupe $\Gamma_1$ en $d$ et $d'$, et les cercles de centres $d$ et $d'$ (en tirets) se recoupent au centre $o$.}\label{fig:napoleon}
+\end{figure}
+
+% ==========================================================
+\section{L'inversion}
+% ==========================================================
+
+\subsection{Définition et premières propriétés}
+
+\begin{definition}
+L'\emph{inversion} de centre $a\in\C$ et de rayon $r>0$ est l'application $\iota$ de $\C\setminus\{a\}$ dans lui-même définie par
+\[
+  \iota(z)=a+\frac{r^2}{\overline{z-a}} .
+\]
+On la prolonge à $\Ch$ en posant $\iota(a)=\infty$ et $\iota(\infty)=a$.
+\end{definition}
+
+L'image $\iota(z)$ est sur la demi-droite issue de $a$ passant par $z$, puisque $\frac{r^2}{\overline{z-a}}=\frac{r^2}{|z-a|^2}(z-a)$, et à la distance $\frac{r^2}{|z-a|}$ de $a$. Ainsi $|\iota(z)-a|\cdot|z-a|=r^2$.
+
+\begin{proposition}\label{prop:inversion}
+Soit $\iota$ l'inversion de centre $a$ et de rayon $r$.
+\begin{enumerate}[nosep]
+\item $\iota\circ\iota=\mathrm{id}$, et les points fixes de $\iota$ sont ceux du cercle $\mathcal C(a,r)$.
+\item Pour $p,q\neq a$, $|\iota(p)-\iota(q)|=\dfrac{r^2\,|p-q|}{|p-a|\,|q-a|}$.
+\item L'image d'un cercle généralisé est un cercle généralisé. Un cercle passant par $a$ a pour image une droite ne passant pas par $a$, et réciproquement.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+On se ramène par translation à $a=0$. 1. $\iota(\iota(z))=\dfrac{r^2}{\overline{r^2/\bar z}}=z$, et $\iota(z)=z$ équivaut à $z\bar z=r^2$. 2. $\iota(p)-\iota(q)=r^2\Big(\dfrac1{\bar p}-\dfrac1{\bar q}\Big)=\dfrac{r^2\,(\bar q-\bar p)}{\bar p\,\bar q}$, dont le module est celui annoncé. 3. Un cercle généralisé a une équation $\alpha z\bar z+\bar\beta z+\beta\bar z+\gamma=0$ avec $\alpha,\gamma$ réels, $\beta\in\C$ et $|\beta|^2>\alpha\gamma$ ; c'est une droite si et seulement si $\alpha=0$, et il passe par $0$ si et seulement si $\gamma=0$. En remplaçant $z$ par $\iota(w)=r^2/\bar w$ et en multipliant par $w\bar w/r^2$, on obtient $\gamma' w\bar w+\bar\beta' w+\beta'\bar w+\alpha'=0$ avec $\gamma'=\gamma/r^2$, $\beta'=\bar\beta$ et $\alpha'=\alpha r^2$, qui est encore l'équation d'un cercle généralisé. Les rôles de $\alpha$ et de $\gamma$ sont échangés, d'où le dernier point.
+\end{proof}
+
+\subsection{Construire l'inverse d'un point}
+
+\begin{lemme}\label{lem:inverse}
+Soit $\Gamma_1=\mathcal C(a,R)$ et $p$ un point avec $|p-a|>\frac R2$. Le cercle $\mathcal C(p,|p-a|)$ coupe $\Gamma_1$ en deux points $d$ et $d'$, et les cercles $\mathcal C(d,R)$ et $\mathcal C(d',R)$ se recoupent en l'inverse de $p$ par rapport à $\Gamma_1$.
+\end{lemme}
+
+\begin{proof}
+Posons $\rho=|p-a|$. Deux cercles de rayons $R$ et $\rho$ dont les centres sont à distance $\rho$ se coupent en deux points si et seulement si $|R-\rho|<\rho<R+\rho$, c'est-à-dire $R<2\rho$. Les cercles $\mathcal C(d,R)$ et $\mathcal C(d',R)$ passent par $a$ ; leur second point commun $q$ est le symétrique de $a$ par rapport à la droite $(dd')$. Cette droite est la médiatrice de $[ap]$ (car $|d-a|=|d'-a|$ et $|d-p|=|d'-p|$), donc $q$ est sur la demi-droite $[ap)$, et $|q-a|=2|h-a|$ où $h$ est le milieu de $[dd']$. Dans le triangle $adp$, isocèle en $p$, la hauteur issue de $p$ coupe $[ad]$ en son milieu $m$ ; les triangles rectangles $ahd$ et $amp$ ont l'angle en $a$ en commun, d'où $\frac{|h-a|}{R}=\frac{R/2}{\rho}$. Ainsi $|q-a|=\frac{R^2}{\rho}$, et $q$ est l'inverse de $p$.
+\end{proof}
+
+\subsection{L'image du centre}
+
+\begin{lemme}\label{lem:centre}
+Soit $\Gamma$ un cercle de centre $o$ passant par $a$, et $\iota$ l'inversion de centre $a$ et de rayon $R$. Alors $\iota(\Gamma\setminus\{a\})$ est une droite $L$, et $\iota(o)$ est le symétrique de $a$ par rapport à $L$.
+\end{lemme}
+
+\begin{proof}
+La première affirmation est la proposition \ref{prop:inversion}. Soit $b\in\Gamma$, $b\neq a$, et $b^*=\iota(b)\in L$. D'après la formule des distances, puisque $|o-b|=|o-a|$,
+\[
+  |\iota(o)-b^*|=\frac{R^2\,|o-b|}{|o-a|\,|b-a|}=\frac{R^2}{|b-a|}=|b^*-a| .
+\]
+Le point $c=\iota(o)$ est donc à la même distance de $a$ et de chaque point de $L$, et il est distinct de $a$. L'ensemble des points équidistants de $a$ et de $c$ est la médiatrice de $[ac]$ ; elle contient la droite $L$, donc elle est égale à $L$, et $c$ est le symétrique de $a$ par rapport à $L$.
+\end{proof}
+
+\begin{proof}[Démonstration du théorème \ref{thm:napoleon}]
+Notons $\iota$ l'inversion de centre $a$ et de rayon $R$. Comme $R<2r$, le cercle $\Gamma_1$ coupe $\Gamma$ en deux points $b$, $b'$. Ils sont sur $\Gamma_1$, donc fixes par $\iota$, et la droite $L=\iota(\Gamma\setminus\{a\})$ est la droite $(bb')$. Le point $c$, distinct de $a$ et à la distance $R$ de $b$ et de $b'$, est le symétrique de $a$ par rapport à $(bb')$ ; par le lemme \ref{lem:centre}, $c=\iota(o)$, donc $|c-a|=\frac{R^2}r$, qui est $>\frac R2$ puisque $R>\frac r2$. Le lemme \ref{lem:inverse} appliqué à $p=c$ montre que les deux dernières étapes construisent $\iota(c)=\iota(\iota(o))=o$.
+\end{proof}
+
+\begin{remarque}
+Les deux étapes reposent sur un même calcul, que le fichier Lean vérifie en coordonnées complexes. Prenons $a=0$, de sorte que $\iota(z)=R^2/\bar z$. Si $|b|=R$ et $|b-o|=|o|$, alors $R^2=b\bar b$ et
+\[
+  b-\frac{R^2}{\bar o}=\frac{b\,(\bar o-\bar b)}{\bar o},\qquad\Big|b-\frac{R^2}{\bar o}\Big|=\frac{R\,|o-b|}{|o|}=R .
+\]
+Le point $c=\iota(o)$ est donc sur les cercles $\mathcal C(b,R)$ et $\mathcal C(b',R)$. Appliqué à $c$ au lieu de $o$, et à $d$ au lieu de $b$, le même calcul montre que $\iota(c)=o$ est sur $\mathcal C(d,R)$ et $\mathcal C(d',R)$.
+\end{remarque}
+
+\begin{remarque}[le théorème de Mohr et Mascheroni]
+Le lemme \ref{lem:inverse}, qui donne l'inverse d'un point au compas seul, est aussi l'outil qui démontre que tout point constructible à la règle et au compas l'est au compas seul. Il suffit de savoir couper une droite, donnée par deux points, avec un cercle ou avec une autre droite. On choisit une inversion dont le centre n'est pas sur la droite ; elle transforme la droite en un cercle dont on construit le centre (en inversant le symétrique du centre d'inversion, comme au lemme \ref{lem:centre}), puis on coupe des cercles et l'on inverse les points obtenus. La condition $|p-a|>\frac R2$ se contourne en doublant des longueurs, ce qui se fait au compas seul (exercice \ref{exo:milieu}).
+\end{remarque}
+
+% ==========================================================
+\section{Des inversions aux homographies}
+% ==========================================================
+
+\subsection{Le groupe circulaire}
+
+Notons $\sigma(z)=\bar z$. Une \emph{homographie} est une application $h(z)=\frac{az+b}{cz+d}$ de $\Ch$ dans lui-même, avec $ad-bc\neq0$ ; elles forment un groupe isomorphe à $\PGL$. Une \emph{antihomographie} est une composée $h\circ\sigma$.
+
+L'inversion de centre $a$ et de rayon $r$ s'écrit $\iota=h\circ\sigma$ avec
+\[
+  h(w)=\frac{aw+r^2-|a|^2}{w-\bar a},\qquad\det h=-a\bar a-(r^2-|a|^2)=-r^2\neq0 ,
+\]
+c'est donc une antihomographie. La réflexion par rapport à une droite en est une aussi : $z\mapsto e^{2i\theta}\bar z+\beta$. Comme $\sigma h\sigma=\bar h$, où $\bar h$ a les coefficients conjugués de ceux de $h$, la composée de deux antihomographies $h_1\sigma$ et $h_2\sigma$ est l'homographie $h_1\bar h_2$. Pour deux inversions de centres $a$, $b$ et de rayons $r$, $s$, un calcul direct, vérifié en Lean, donne
+\[
+  \iota_{a,r}\circ\iota_{b,s}(z)=\frac{\big(a(\bar b-\bar a)+r^2\big)z+as^2-r^2b-ab(\bar b-\bar a)}{(\bar b-\bar a)z+s^2-b(\bar b-\bar a)},
+\]
+homographie de déterminant $r^2s^2$. Pour $a=b$, c'est l'homothétie $z\mapsto a+\frac{r^2}{s^2}(z-a)$.
+
+\begin{theoreme}\label{thm:engendre}
+Le groupe engendré par les inversions et les réflexions du plan, appelé \emph{groupe circulaire}, est formé des homographies et des antihomographies. Une composée d'un nombre pair de ces transformations est une homographie, et toute homographie s'obtient ainsi.
+\end{theoreme}
+
+\begin{proof}
+On vient de voir que les inversions et les réflexions sont des antihomographies, et que la composée de deux antihomographies est une homographie ; par récurrence, une composée paire est une homographie, une composée impaire une antihomographie. Réciproquement, soit $h(z)=\frac{az+b}{cz+d}$. Si $c=0$, $h$ est une similitude directe $z\mapsto\alpha z+\beta$. Si $\alpha=1$, c'est une translation, composée de deux réflexions par rapport à des droites parallèles. Sinon, elle a un point fixe $\omega$ et s'écrit $z\mapsto\omega+\alpha(z-\omega)$ : c'est la composée de la rotation de centre $\omega$ et d'angle $\arg\alpha$, produit de deux réflexions par rapport à des droites passant par $\omega$, et de l'homothétie de centre $\omega$ et de rapport $|\alpha|$, produit de deux inversions de centre $\omega$ et de rayons $s$ et $s\sqrt{|\alpha|}$. Si $c\neq0$, on écrit
+\[
+  h(z)=\frac ac-\frac{ad-bc}{c^2}\cdot\frac1{z+d/c} ,
+\]
+et $z\mapsto\frac1z$ est la composée de l'inversion $z\mapsto\frac1{\bar z}$ et de la réflexion $\sigma$. Le groupe engendré contient donc toutes les homographies, et avec $\sigma$, toutes les antihomographies.
+\end{proof}
+
+\subsection{Rigidité}
+
+\begin{proposition}\label{prop:rigide}
+Une homographie qui fixe trois points distincts de $\Ch$ est l'identité. Deux homographies qui coïncident en trois points distincts, ou sur un ouvert non vide, sont égales.
+\end{proposition}
+
+\begin{proof}
+Si $h(z)=\frac{az+b}{cz+d}$ fixe un point $z\in\C$ avec $cz+d\neq0$, alors $cz^2+(d-a)z-b=0$. Si $h$ fixe trois points de $\C$, ce polynôme de degré au plus $2$ a trois racines : il est nul, $c=b=0$ et $a=d$, donc $h=\mathrm{id}$. Si l'un des trois points est $\infty$, alors $c=0$, et le polynôme $(d-a)z-b$ a deux racines, donc $b=0$ et $a=d$. Si $h$ et $k$ coïncident en trois points, $k^{-1}h$ les fixe. Un ouvert non vide contient trois points distincts.
+\end{proof}
+
+Il en découle que le groupe des homographies agit simplement transitivement sur les triplets de points distincts de $\Ch$ : on envoie $(z_1,z_2,z_3)$ sur $(\infty,0,1)$ par $z\mapsto\frac{(z-z_2)(z_3-z_1)}{(z-z_1)(z_3-z_2)}$, et l'unicité vient de la proposition. L'image de $z_4$ par cette homographie est le birapport, réel si et seulement si les quatre points sont sur un même cercle généralisé, puisque l'unique cercle généralisé passant par $\infty$, $0$ et $1$ est $\R\cup\{\infty\}$.
+
+% ==========================================================
+\section{Les changements de carte}
+% ==========================================================
+
+\subsection{Structures projectives}
+
+Sur une surface, une carte est un homéomorphisme d'un ouvert de la surface sur un ouvert du plan, et l'on recolle les cartes par des changements de carte. Le type de géométrie que porte la surface dépend des changements de carte que l'on autorise. Si l'on n'autorise que les déplacements, on obtient une géométrie euclidienne locale ; si l'on autorise toutes les bijections holomorphes, on obtient une surface de Riemann, où ne subsistent que les angles. Entre les deux, on peut n'autoriser que les homographies.
+
+\begin{definition}
+Une \emph{structure projective} sur une surface $X$ est un atlas de cartes à valeurs dans $\Ch$ dont les changements de carte sont des restrictions d'homographies, chacune définie sur une composante connexe de l'intersection des domaines.
+\end{definition}
+
+D'après le théorème \ref{thm:engendre}, ce sont aussi les recollements par un nombre pair d'inversions. Une telle structure garde la notion de cercle, puisque les homographies transforment les cercles généralisés en cercles généralisés, mais pas celle de centre, ni celle de distance. Elle est plus rigide qu'une structure de surface de Riemann, et la proposition \ref{prop:rigide} dit en quel sens : deux cartes projectives qui coïncident sur un ouvert coïncident sur toute composante connexe de l'intersection de leurs domaines. On peut donc prolonger une carte le long de tout chemin, et en faire le tour d'un lacet ramène la carte de départ composée avec une homographie.
+
+Ce prolongement définit une \emph{application développante} du revêtement universel $\widetilde X$ dans $\Ch$, et l'homographie obtenue en parcourant un lacet définit un morphisme $\rho:\pi_1(X)\to\PGL$, la \emph{monodromie}. Le théorème d'uniformisation dit qu'une surface de Riemann compacte de genre $g\geq2$ est le quotient du disque unité par un groupe d'homographies qui le préservent. Elle porte donc une structure projective particulière, pour laquelle la développante est un isomorphisme sur le disque.
+
+\subsection{Ce qu'en fait le dossier 159}
+
+Un dossier manuscrit de Grothendieck, conservé dans le fonds de l'université de Montpellier sous la cote 159 et rangé par les archivistes dans un groupe daté de 1990-1991, part de cette définition. Il veut une théorie purement algébrique, sans revêtement universel ni convergence. Une carte à valeurs dans $\Ch$ y devient une identification, ordre par ordre, entre le voisinage infinitésimal d'un point de la courbe et celui d'un point de la droite projective : c'est une \emph{connexion projective}. Sur une courbe de genre $g$, les connexions projectives forment un espace affine dirigé par les différentielles quadratiques, de dimension $3g-3$. Le résultat le plus net du dossier est que, sur une courbe de genre au moins $2$, une connexion projective ne se réduit jamais à un sous-groupe propre de $\mathrm{PGL}_2$ compatible avec elle. Le dossier annonce des connexions projectives \emph{canoniques} et l'uniformisation ; il construit l'appareil sans atteindre ce but.
+
+L'outil qui mesure l'écart entre deux structures projectives est la dérivée schwarzienne, qui s'annule exactement sur les homographies (exercice \ref{exo:schwarz}). La différence de deux structures sur un ouvert de $\C$ est ainsi une expression $q(z)\,dz^2$, une différentielle quadratique.
+
+% ==========================================================
+\section{Exercices}
+% ==========================================================
+
+\begin{exercice}\label{exo:quatre}
+\emph{Le petit problème de Napoléon.} On connaît cette fois le cercle $\Gamma=\mathcal C(o,r)$ et son centre. En reportant le rayon au compas, on place sur $\Gamma$ des points consécutifs $v$, $x$, $y$, $z$ avec $|v-x|=|x-y|=|y-z|=r$. Les cercles $\mathcal C(v,|v-y|)$ et $\mathcal C(z,|z-x|)$ se coupent en $t$. Montrer que $|v-y|=r\sqrt3$, que $|o-t|=r\sqrt2$, et que le cercle $\mathcal C(z,|o-t|)$ coupe $\Gamma$ en deux points qui forment avec $v$ et $z$ un carré inscrit dans $\Gamma$.
+\end{exercice}
+
+\begin{exercice}\label{exo:milieu}
+\emph{Le milieu d'un segment au compas seul.} Soit $a\neq p$.
+\begin{enumerate}[nosep]
+\item En reportant trois fois le rayon $|p-a|$ sur le cercle $\mathcal C(p,|p-a|)$ à partir de $a$, construire au compas seul le point $a'$ tel que $p$ soit le milieu de $[aa']$.
+\item En déduire une construction au compas seul du milieu de $[ap]$, à l'aide du lemme \ref{lem:inverse}.
+\end{enumerate}
+\end{exercice}
+
+\begin{exercice}\label{exo:ptolemee}
+\emph{L'inégalité de Ptolémée.} Soient $a$, $b$, $c$, $d$ quatre points distincts du plan. En appliquant l'inégalité triangulaire aux images de $b$, $c$, $d$ par l'inversion de centre $a$ et de rayon $1$, montrer que $|a-b|\,|c-d|+|a-d|\,|b-c|\geq|a-c|\,|b-d|$, avec égalité si et seulement si $a$, $b$, $c$, $d$ sont, dans cet ordre, sur un cercle ou une droite.
+\end{exercice}
+
+\begin{exercice}\label{exo:schwarz}
+\emph{La dérivée schwarzienne.} Pour $f$ holomorphe sur un ouvert $U$ de $\C$, avec $f'$ ne s'annulant pas, on pose
+\[
+  S(f)=\Big(\frac{f''}{f'}\Big)'-\frac12\Big(\frac{f''}{f'}\Big)^2 .
+\]
+\begin{enumerate}[nosep]
+\item Montrer que $S(h)=0$ pour toute homographie $h$ (sur un ouvert où elle n'a pas de pôle).
+\item On suppose $U$ un disque. Montrer que $f'$ admet une racine carrée holomorphe $g$, et que $y=1/g$ vérifie $y''=-\frac12S(f)\,y$.
+\item En déduire que si $S(f)=0$ sur un disque, alors $f$ y est la restriction d'une homographie.
+\end{enumerate}
+\end{exercice}
+
+% ==========================================================
+\section{Corrigés}
+% ==========================================================
+
+\paragraph{Exercice 1.} Les points $v$, $x$, $y$, $z$ sont quatre sommets consécutifs d'un hexagone régulier inscrit, donc $v$ et $z$ sont diamétralement opposés, et $|v-y|$ est la longueur d'une petite diagonale, $2r\sin\frac\pi3=r\sqrt3$. Le point $t$ est sur la médiatrice de $[vz]$, qui passe par $o$ ; le triangle $vot$ est rectangle en $o$, d'où $|o-t|^2=|v-t|^2-|v-o|^2=3r^2-r^2=2r^2$. Le cercle $\mathcal C(z,r\sqrt2)$ coupe $\Gamma$ aux points $u$ et $w$ tels que $|z-u|=|z-w|=r\sqrt2$, c'est-à-dire, dans le triangle $ozu$, $|o-z|^2+|o-u|^2=|z-u|^2$ : l'angle en $o$ est droit. Les points $u$ et $w$ sont donc aux extrémités du diamètre perpendiculaire à $[vz]$, et $vuzw$ est un carré.
+
+\paragraph{Exercice 2.} 1. On construit $\mathcal C(p,|p-a|)$ et l'on y reporte le rayon à partir de $a$ : on obtient successivement trois points, le troisième étant diamétralement opposé à $a$ (comme à l'exercice 1), c'est $a'$. 2. On a $|a'-a|=2|p-a|>\frac{|p-a|}2$. Le lemme \ref{lem:inverse}, avec $\Gamma_1=\mathcal C(a,|p-a|)$, construit l'inverse de $a'$, qui est sur la demi-droite $[ap)$ à la distance $\frac{|p-a|^2}{2|p-a|}=\frac{|p-a|}2$ de $a$ : c'est le milieu de $[ap]$.
+
+\paragraph{Exercice 3.} Notons $b^*$, $c^*$, $d^*$ les images. D'après la proposition \ref{prop:inversion}, $|b^*-c^*|=\frac{|b-c|}{|a-b|\,|a-c|}$, et de même pour les autres paires. L'inégalité $|b^*-d^*|\leq|b^*-c^*|+|c^*-d^*|$ s'écrit, après multiplication par $|a-b|\,|a-c|\,|a-d|$, $|b-d|\,|a-c|\leq|b-c|\,|a-d|+|c-d|\,|a-b|$. Il y a égalité si et seulement si $c^*$ est sur le segment $[b^*d^*]$, c'est-à-dire si $b^*$, $c^*$, $d^*$ sont alignés dans cet ordre. Par l'inversion, qui transforme les droites ne passant pas par $a$ en cercles passant par $a$ (et les droites passant par $a$ en elles-mêmes), cela revient à dire que $a$, $b$, $c$, $d$ sont, dans cet ordre, sur un cercle ou une droite.
+
+\paragraph{Exercice 4.} 1. Pour $h(z)=\frac{az+b}{cz+d}$ avec $c\neq0$, $h'(z)=\frac{ad-bc}{(cz+d)^2}$, donc $\frac{h''}{h'}=\frac{-2c}{cz+d}$, $\Big(\frac{h''}{h'}\Big)'=\frac{2c^2}{(cz+d)^2}=\frac12\Big(\frac{h''}{h'}\Big)^2$, et $S(h)=0$. Si $c=0$, $h$ est affine et $h''=0$. 2. Sur un disque, la fonction holomorphe $f'/f'(z_0)$ ne s'annule pas et admet un logarithme holomorphe $\ell$ ; on prend $g=\sqrt{f'(z_0)}\,e^{\ell/2}$. En dérivant $g^2=f'$, on a $\frac{g'}g=\frac12\frac{f''}{f'}$. Avec $y=1/g$, $\frac{y'}y=-\frac{g'}g=-\frac12\frac{f''}{f'}$, puis $\frac{y''}y=\Big(\frac{y'}y\Big)'+\Big(\frac{y'}y\Big)^2=-\frac12\Big(\frac{f''}{f'}\Big)'+\frac14\Big(\frac{f''}{f'}\Big)^2=-\frac12S(f)$. 3. Si $S(f)=0$, alors $y''=0$, donc $y(z)=cz+d$ avec $(c,d)\neq(0,0)$, et $f'=\frac1{y^2}=\frac1{(cz+d)^2}$. Si $c\neq0$, $f(z)=-\frac1{c(cz+d)}+k$, et si $c=0$, $f(z)=\frac z{d^2}+k$ : dans les deux cas une homographie.
+
+\begin{thebibliography}{9}
+\bibitem{audin} M. Audin, \emph{Géométrie}, EDP Sciences, 2006.
+\bibitem{mascheroni} L. Mascheroni, \emph{La geometria del compasso}, Pavie, 1797.
+\bibitem{mohr} G. Mohr, \emph{Euclides Danicus}, Amsterdam, 1672.
+\bibitem{adler} A. Adler, \emph{Theorie der geometrischen Konstruktionen}, Göschen, Leipzig, 1906.
+\bibitem{wiki} \emph{Napoleon's problem}, Wikipédia (en anglais), \url{https://en.wikipedia.org/wiki/Napoleon\%27s_problem}.
+\bibitem{g159} A. Grothendieck, \emph{Connexions projectives canoniques et uniformisation}, notes manuscrites, fonds Grothendieck de l'université de Montpellier, cote 159 ; transcription et lecture modernisée dans le dépôt \url{https://github.com/Commutator-IO/grothendieck-project}.
+\end{thebibliography}
+
+\paragraph{Source.} La construction et l'idée de la preuve par la longueur $b^2/a$ viennent de l'article de Wikipédia sur le problème de Napoléon, qui suit Adler. Le traitement de l'inversion, du groupe circulaire et des cercles généralisés suit le livre de Michèle Audin. La dernière section s'appuie sur le dossier 159 du fonds Grothendieck de Montpellier, lu dans le dépôt \texttt{grothendieck-project}.
+\end{document}
